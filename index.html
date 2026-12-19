@@ -753,27 +753,27 @@ function aplicarConfig(C) {
   PIX_NA_TELA         = C.pixNaTela !== false;
 
   PRODUCTS = {
-    xcunhos: { id:'xcunhos', name:"X-Cunho's", emoji:'🍔', base:C.precos.xcunhos, up180:C.upgrade180,
+    xcunhos: { id:'xcunhos', name:"X-Cunho's", emoji:'🍔', base:C.precos.xcunhos, up180:C.up180.xcunhos, oculto:C.oculto.xcunhos,
       duplo:false, type:'burger',
       desc:'Carne Angus · Pão brioche · Queijo prato · Cheddar · Maionese · Ketchup',
       remove:['Queijo Prato','Cheddar','Maionese','Ketchup'] },
-    tradicional: { id:'tradicional', name:'Tradicional', emoji:'🍔', base:C.precos.tradicional, up180:C.upgrade180,
+    tradicional: { id:'tradicional', name:'Tradicional', emoji:'🍔', base:C.precos.tradicional, up180:C.up180.tradicional, oculto:C.oculto.tradicional,
       duplo:false, type:'burger',
       desc:'Carne Angus · Pão brioche · Alface · Bacon picado · Tomate · Cebola · Queijo prato · Cheddar · Maionese · Ketchup',
       remove:['Alface','Tomate','Cebola','Bacon picado','Queijo Prato','Cheddar','Maionese','Ketchup'] },
-    bacon: { id:'bacon', name:'Bacon Especial', emoji:'🥓', base:C.precos.bacon, up180:C.upgrade180,
+    bacon: { id:'bacon', name:'Bacon Especial', emoji:'🥓', base:C.precos.bacon, up180:C.up180.bacon, oculto:C.oculto.bacon,
       duplo:false, type:'burger',
       desc:'Carne Angus · Pão brioche · Bacon de paleta em fatias · Queijo prato · 3× Cheddar · Maionese',
       remove:['Bacon de paleta em fatias','Queijo Prato','Cheddar','Maionese'] },
-    duplo: { id:'duplo', name:'Duplo', emoji:'🔥', base:C.precos.duplo, up180:C.upgrade180Duplo,
+    duplo: { id:'duplo', name:'Duplo', emoji:'🔥', base:C.precos.duplo, up180:C.up180.duplo, oculto:C.oculto.duplo,
       duplo:true, type:'burger',
       desc:'2 carnes Angus · Pão brioche · Alface · Bacon picado · Tomate · Cebola · 2× Queijo prato · 2× Cheddar · Maionese · Ketchup',
       remove:['Alface','Tomate','Cebola','Bacon picado','Queijo Prato','Cheddar','Maionese','Ketchup'] },
-    coca:   { id:'coca',   name:'Coca-Cola 350ml', emoji:'🥤', base:C.precos.coca,   type:'bebida', desc:'Lata · Normal ou Zero' },
-    sprite: { id:'sprite', name:'Sprite 350ml',    emoji:'🥤', base:C.precos.sprite, type:'bebida', desc:'Lata · Normal ou Zero' },
-    acai_p: { id:'acai_p', name:'Açaí P (240ml)', emoji:'🫐', base:C.precos.acai_p, completoAdd:C.acaiCompletoAdd,
+    coca:   { id:'coca',   name:'Coca-Cola 350ml', emoji:'🥤', base:C.precos.coca, oculto:C.oculto.coca,   type:'bebida', desc:'Lata · Normal ou Zero' },
+    sprite: { id:'sprite', name:'Sprite 350ml',    emoji:'🥤', base:C.precos.sprite, oculto:C.oculto.sprite, type:'bebida', desc:'Lata · Normal ou Zero' },
+    acai_p: { id:'acai_p', name:'Açaí P (240ml)', emoji:'🫐', base:C.precos.acai_p, completoAdd:C.acaiAdd.acai_p, oculto:C.oculto.acai_p,
               type:'sobremesa', desc:'Açaí cremoso · 240ml', icon:ICONE_ACAI },
-    acai_g: { id:'acai_g', name:'Açaí G (480ml)', emoji:'🫐', base:C.precos.acai_g, completoAdd:C.acaiCompletoAdd,
+    acai_g: { id:'acai_g', name:'Açaí G (480ml)', emoji:'🫐', base:C.precos.acai_g, completoAdd:C.acaiAdd.acai_g, oculto:C.oculto.acai_g,
               type:'sobremesa', desc:'Açaí cremoso · 480ml', icon:ICONE_ACAI },
   };
 
@@ -808,6 +808,24 @@ function configEmCache() {
     return parsearPlanilha(c.data);
   } catch (_) { return null; }
 }
+/* 1.8 — preços, "visível" e estoque dos produtos vêm da aba "produtos" (fonte única). A aba "config" fica com loja, horários, Pix, mensagens e adicionais. */
+async function lerProdutosPlanilha(signal) {
+  const url = 'https://docs.google.com/spreadsheets/d/' + SHEETS_ID + '/gviz/tq?tqx=out:json&sheet=produtos&headers=1';
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' (produtos)');
+  const json = JSON.parse((await res.text()).match(/setResponse\(([\s\S]*)\)/)[1]);
+  let cab = (json.table.cols || []).map(c => String(c.label || '').trim());
+  let linhas = (json.table.rows || []).map(r => (r.c || []).map(c => (c && c.v !== undefined) ? c.v : null));
+  if (cab.indexOf('preco_base') < 0) {                       // o Google não reconheceu o cabeçalho: ele veio como a primeira linha
+    const i = linhas.findIndex(l => l.indexOf('preco_base') >= 0);
+    if (i < 0) throw new Error('aba produtos sem cabeçalho');
+    cab = linhas[i].map(v => String(v == null ? '' : v).trim()); linhas = linhas.slice(i + 1);
+  }
+  const ix = n => cab.indexOf(n), out = {};
+  linhas.forEach(l => { const id = String(l[ix('id')] == null ? '' : l[ix('id')]).trim();
+    if (id) out[id] = { base: l[ix('preco_base')], c180: l[ix('preco_180g')], visivel: l[ix('visivel')], estoque: l[ix('estoque')] }; });
+  return out;
+}
 async function carregarConfigPlanilha() {
   // Devolve a configuração da planilha ou null. NÃO existe valor padrão no código:
   // sem uma leitura completa e confiável (estado da loja + WhatsApp), nada é liberado.
@@ -816,7 +834,7 @@ async function carregarConfigPlanilha() {
   try {
     const url = 'https://docs.google.com/spreadsheets/d/' + SHEETS_ID +
                 '/gviz/tq?tqx=out:json&sheet=config&headers=1';
-    const res  = await fetch(url, { signal: ctrl.signal });
+    const [res, prod] = await Promise.all([fetch(url, { signal: ctrl.signal }), lerProdutosPlanilha(ctrl.signal)]);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = await res.text();
     // Remove o wrapper de callback do gviz
@@ -831,6 +849,7 @@ async function carregarConfigPlanilha() {
         data[chave] = valor;
       }
     });
+    data._produtos = prod;
     const zap = String(data.whatsapp == null ? '' : data.whatsapp).replace(/\D/g, '');
     const estado = String(data.lojaFechada == null ? '' : data.lojaFechada).trim();
     if (!estado || zap.length < 12) throw new Error('configuração incompleta (lojaFechada/whatsapp)');
@@ -855,6 +874,15 @@ function parsearPlanilha(d) {
   const nNull   = (v) => (v === null || v === '' || v === undefined) ? null : Number(v);
   const nDef    = (v, def) => { const n = nNull(v); return n !== null ? n : def; };
   const str     = (v, def) => (v !== null && v !== undefined) ? String(v) : def;
+  const numP    = v => { if (typeof v === 'number') return isFinite(v) ? v : NaN; let t = String(v == null ? '' : v).replace(/R\$|\s/g, ''); if (!t) return NaN;
+                         if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); const n = Number(t); return isFinite(n) ? n : NaN; };
+  const r2p     = n => Math.round(n * 100) / 100;
+  const PR      = d._produtos || {};
+  const baseDe  = id => { const x = PR[id], n = x ? numP(x.base) : NaN; if (!(n > 0)) throw new Error('Preço inválido na aba produtos: ' + id); return n; };
+  const up180De = id => { const u = numP((PR[id] || {}).c180) - baseDe(id); if (!(u >= 0)) throw new Error('Preço de 180 g inválido na aba produtos: ' + id); return r2p(u); };
+  const addDe   = t => { const a = baseDe('acai_' + t + '_completo') - baseDe('acai_' + t + '_puro'); if (!(a >= 0)) throw new Error('Preço do açaí completo inválido: ' + t); return r2p(a); };
+  const estDe   = id => { const x = PR[id]; if (!x || x.estoque === null || x.estoque === undefined || x.estoque === '') return null; const n = numP(x.estoque); return isFinite(n) ? n : null; };
+  const ocultoDe = id => !bool((PR[id] || {}).visivel, true);
   return {
     lojaFechada:      bool(d.lojaFechada, false),
     apenasAcai:       false,   // desligado: loja fechada = tudo fechado (a chave apenasAcai da planilha é ignorada)
@@ -863,15 +891,17 @@ function parsearPlanilha(d) {
     horaEntregas:     str(d.horaEntregas, '19h'),
     whatsapp:         String(d.whatsapp).replace(/\D/g, ''),
     estoque: {
-      xcunhos:     nNull(d.estoque_xcunhos),
-      tradicional: nNull(d.estoque_tradicional),
-      bacon:       nNull(d.estoque_bacon),
-      duplo:       nNull(d.estoque_duplo),
-      coca:        nNull(d.estoque_coca),
-      sprite:      nNull(d.estoque_sprite),
-      acai_p:      nNull(d.estoque_acai_p),
-      acai_g:      nNull(d.estoque_acai_g),
+      xcunhos:     estDe('xcunhos'),
+      tradicional: estDe('tradicional'),
+      bacon:       estDe('bacon'),
+      duplo:       estDe('duplo'),
+      coca:        estDe('coca'),
+      sprite:      estDe('sprite'),
+      acai_p:      estDe('acai_p_puro'),
+      acai_g:      estDe('acai_g_puro'),
     },
+    oculto: { xcunhos: ocultoDe('xcunhos'), tradicional: ocultoDe('tradicional'), bacon: ocultoDe('bacon'), duplo: ocultoDe('duplo'),
+              coca: ocultoDe('coca'), sprite: ocultoDe('sprite'), acai_p: ocultoDe('acai_p_puro'), acai_g: ocultoDe('acai_g_puro') },
     estoqueSabor: {
       coca_Normal:   nNull(d.sabor_coca_Normal),
       coca_Zero:     nNull(d.sabor_coca_Zero),
@@ -882,19 +912,18 @@ function parsearPlanilha(d) {
       c120: nNull(d.carne_120),
       c180: nNull(d.carne_180),
     },
-    precos: {
-      xcunhos:     nDef(d.preco_xcunhos, 36.90),
-      tradicional: nDef(d.preco_tradicional, 43.90),
-      bacon:       nDef(d.preco_bacon, 50.90),
-      duplo:       nDef(d.preco_duplo, 57.90),
-      coca:        nDef(d.preco_coca, 8.90),
-      sprite:      nDef(d.preco_sprite, 8.50),
-      acai_p:      nDef(d.preco_acai_p, 13.90),
-      acai_g:      nDef(d.preco_acai_g, 26.90),
+    precos: {                                   // sem preço padrão no código: se a aba produtos estiver errada, o cardápio não abre
+      xcunhos:     baseDe('xcunhos'),
+      tradicional: baseDe('tradicional'),
+      bacon:       baseDe('bacon'),
+      duplo:       baseDe('duplo'),
+      coca:        baseDe('coca'),
+      sprite:      baseDe('sprite'),
+      acai_p:      baseDe('acai_p_puro'),
+      acai_g:      baseDe('acai_g_puro'),
     },
-    upgrade180:      nDef(d.upgrade180, 6.00),
-    upgrade180Duplo: nDef(d.upgrade180Duplo, 12.00),
-    acaiCompletoAdd: nDef(d.acaiCompletoAdd, 4.00),
+    up180: { xcunhos: up180De('xcunhos'), tradicional: up180De('tradicional'), bacon: up180De('bacon'), duplo: up180De('duplo') },
+    acaiAdd: { acai_p: addDe('p'), acai_g: addDe('g') },
     adicionais: {
       carne120: nDef(d.adicional_carne120, 11.00),
       carne180: nDef(d.adicional_carne180, 15.00),
@@ -1111,10 +1140,11 @@ function cardHtml(p){
     + '</div></article>';
 }
 function desenharCards(){
-  const all = Object.values(PRODUCTS);
+  const all = Object.values(PRODUCTS).filter(p => !p.oculto);       // "visível" desligado na aba produtos
   document.getElementById('cards-burger').innerHTML = all.filter(p=>p.type==='burger').map(cardHtml).join('');
   document.getElementById('cards-bebida').innerHTML = all.filter(p=>p.type==='bebida').map(cardHtml).join('');
   document.getElementById('cards-acai').innerHTML   = all.filter(p=>p.type==='sobremesa').map(cardHtml).join('');
+  ['burger', 'bebida', 'acai'].forEach(x => { const sec = document.getElementById('sec-' + x), c = document.getElementById('cards-' + x); if (sec && c) sec.style.display = c.innerHTML.trim() ? '' : 'none'; });
 }
 function escolherTamanhoCard(pid, g){
   CARD_SIZE[pid] = g;
@@ -1547,7 +1577,7 @@ function atualizarChips(){
   document.getElementById('chips').style.display = [...document.querySelectorAll('#chips .chip')].filter(c => c.style.display !== 'none').length > 1 ? '' : 'none';
 }
 function desenharCombos(){
-  const lista = COMBOS.filter(c => c.itens.every(it => PRODUCTS[it.pid]));
+  const lista = COMBOS.filter(c => c.itens.every(it => PRODUCTS[it.pid] && !PRODUCTS[it.pid].oculto));
   const sec = document.getElementById('sec-combos');
   if (!lista.length || (LOJA_FECHADA && !APENAS_ACAI)) { sec.style.display = 'none'; atualizarChips(); return; }
   document.getElementById('cards-combos').innerHTML = lista.map(c => {
