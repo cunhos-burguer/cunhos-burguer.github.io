@@ -396,6 +396,30 @@ button{ font-family:inherit; }
 .modal-close{ background:transparent; border:none; color:#666;
               font-family:'Montserrat',sans-serif; font-size:12px; margin-top:10px;
               cursor:pointer; width:100%; }
+/* Etapa 3: combos e cupom */
+.cb-ico{ font-size:56px; line-height:1; }
+.cb-itens{ font-size:12.5px; color:#d8d2c9; line-height:1.65; margin:0; padding-left:17px; }
+.cb-preco{ display:flex; align-items:baseline; gap:9px; flex-wrap:wrap; }
+.cb-preco b{ font-size:21px; color:#ff9a4d; }
+.cb-preco s{ font-size:13px; color:var(--muted); }
+.cb-eco{ font-size:11.5px; color:#3ddc84; font-weight:700; }
+.cb-ate{ font-size:11px; color:#ffcc66; font-weight:600; }
+.cbdlg{ max-height:90vh; overflow:auto; text-align:left; }
+.cbrow{ border:1px solid var(--border); border-radius:12px; padding:10px; margin-top:10px; }
+.cbrow .cbn{ font-weight:800; font-size:14px; margin-bottom:8px; }
+.cbrow .psizes{ grid-template-columns:repeat(3,1fr); }
+.cbrow .psizes.dois{ grid-template-columns:1fr 1fr; }
+.cbrow .psz{ padding:9px 4px; text-align:center; }
+.cb-bag{ border-color:rgba(255,107,0,.5); }
+.cb-bag .cbl{ font-size:12.5px; color:#d8d2c9; line-height:1.6; margin-top:6px; }
+.cupom-box{ margin-bottom:12px; }
+.cupom-row{ display:flex; gap:8px; }
+.cupom-row .ifield{ flex:1; min-width:0; text-transform:uppercase; }
+.cupom-btn{ flex:0 0 auto; background:var(--card2); color:#fff; border:1px solid var(--orange); border-radius:10px; padding:0 16px; font-weight:800; font-size:13.5px; cursor:pointer; min-height:46px; }
+.cupom-btn:disabled{ opacity:.5; }
+.cupom-msg{ font-size:12.5px; margin-top:7px; line-height:1.45; color:#c9c3bb; }
+.cupom-msg.erro{ color:#ff7a6b; } .cupom-msg.ok{ color:#3ddc84; }
+.cupom-msg button{ background:none; border:none; color:#ff9a4d; font-weight:700; text-decoration:underline; cursor:pointer; font-size:12.5px; padding:0 0 0 6px; }
 </style>
 </head>
 <body>
@@ -416,6 +440,7 @@ button{ font-family:inherit; }
   </header>
 </div>
 <nav class="chips" id="chips" aria-label="Categorias do cardápio">
+  <button type="button" class="chip" data-sec="sec-combos" onclick="irPara('sec-combos')" style="display:none">🎁 Combos</button>
   <button type="button" class="chip on" data-sec="sec-burger" onclick="irPara('sec-burger')">🍔 Hambúrgueres</button>
   <button type="button" class="chip" data-sec="sec-bebida" onclick="irPara('sec-bebida')">🥤 Bebidas</button>
   <button type="button" class="chip" data-sec="sec-acai" onclick="irPara('sec-acai')">🫐 Açaí</button>
@@ -457,6 +482,12 @@ button{ font-family:inherit; }
       <div style="font-size:10.5px; color:#FF6B00; font-weight:700; letter-spacing:.5px; margin-top:8px;">🫐 Mas o açaí a gente entrega sempre — pode pedir!</div>
     </div>
   </div>
+</div>
+
+<div class="section" id="sec-combos" style="display:none">
+  <div class="stitle">🎁 Combos</div>
+  <div class="ssub">Preço fechado, por tempo limitado.</div>
+  <div class="cards" id="cards-combos"></div>
 </div>
 
 <div class="section" id="sec-burger">
@@ -552,8 +583,13 @@ button{ font-family:inherit; }
 <!-- RESUMO -->
 <div class="section" id="sec-resumo" style="display:none">
   <div class="stitle">🧾 Resumo</div>
+  <div class="cupom-box" id="cupom-box">
+    <div class="cupom-row" id="cupom-form"><input class="ifield" type="text" id="cupom-cod" maxlength="20" placeholder="Tem um cupom? Digite aqui" autocomplete="off" autocapitalize="characters" onkeydown="if(event.key==='Enter'){event.preventDefault();aplicarCupom()}"><button type="button" class="cupom-btn" id="cupom-ok" onclick="aplicarCupom()">Aplicar</button></div>
+    <div class="cupom-msg" id="cupom-msg" role="status"></div>
+  </div>
   <div class="resumo">
     <div class="rl"><span>Produtos</span><span id="res-sub">R$0,00</span></div>
+    <div class="rl" id="res-desc-row" style="display:none"><span id="res-desc-lbl">🏷️ Cupom</span><span id="res-desc" style="color:#3ddc84">−R$0,00</span></div>
     <div class="rl"><span id="res-frete-lbl">🛵 Entrega</span><span id="res-frete">—</span></div>
     <div class="rl rt"><span>Total</span><span id="res-total">R$0,00</span></div>
     <div class="res-nota" id="res-nota"></div>
@@ -613,6 +649,17 @@ button{ font-family:inherit; }
     <button type="button" class="modal-btn" id="dlg-edit-all"></button>
     <button type="button" class="modal-btn" id="dlg-edit-one" style="background:var(--card2);color:#fff;border:1px solid var(--border)">Só uma unidade</button>
     <button type="button" class="modal-close" onclick="fecharDlgEdit()">Cancelar</button>
+  </div>
+</div>
+
+<!-- MONTAR COMBO -->
+<div class="modal-ov" id="dlg-combo" role="dialog" aria-modal="true" aria-labelledby="dlg-combo-t">
+  <div class="modal-card cbdlg">
+    <div class="modal-t" id="dlg-combo-t">Combo</div>
+    <div class="modal-txt" id="dlg-combo-desc" style="margin-top:6px"></div>
+    <div id="dlg-combo-body"></div>
+    <button type="button" class="modal-btn" id="dlg-combo-ok" onclick="confirmarCombo()"></button>
+    <button type="button" class="modal-close" onclick="fecharCombo()">Cancelar</button>
   </div>
 </div>
 
@@ -1415,7 +1462,7 @@ function abrirDlgEdit(g){
 }
 function fecharDlgEdit(){ document.getElementById('dlg-edit').classList.remove('show'); }
 
-const totalPedido = () => somaCent(order.map(i => i.preco));
+const totalPedido = () => somaCent(order.map(i => i.preco).concat(combosBag.map(b => b.preco)));
 function itemTags(it){
   const t = it.p.type;
   let tags = '';
@@ -1464,18 +1511,148 @@ function itemHtml(g){
 function render(){
   order = grupos().flat();          // unidades idênticas ficam juntas (e saem juntas no WhatsApp)
   const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
-  document.getElementById('empty').style.display = order.length ? 'none' : 'block';
-  document.getElementById('btn-pay').disabled = order.length === 0;
-  document.getElementById('bag-count').textContent = order.length
-    ? order.length + (order.length === 1 ? ' item' : ' itens') : 'sacola vazia';
+  const nq = qtdSacola();
+  document.getElementById('empty').style.display = nq ? 'none' : 'block';
+  document.getElementById('btn-pay').disabled = nq === 0;
+  document.getElementById('bag-count').textContent = nq
+    ? nq + (nq === 1 ? ' item' : ' itens') : 'sacola vazia';
   const badge = document.getElementById('bag-badge');
-  badge.textContent = order.length; badge.style.display = order.length ? '' : 'none';
-  document.getElementById('bag').setAttribute('aria-label', order.length
-    ? 'Ver minha sacola: ' + order.length + (order.length === 1 ? ' item' : ' itens') : 'Ver minha sacola (vazia)');
-  document.getElementById('olist').innerHTML = grupos().map(itemHtml).join('');
+  badge.textContent = nq; badge.style.display = nq ? '' : 'none';
+  document.getElementById('bag').setAttribute('aria-label', nq
+    ? 'Ver minha sacola: ' + nq + (nq === 1 ? ' item' : ' itens') : 'Ver minha sacola (vazia)');
+  document.getElementById('olist').innerHTML = combosHtml() + grupos().map(itemHtml).join('');
   if (foco){ const n = document.querySelector('#olist [data-k="'+foco+'"]'); if (n && !n.disabled) n.focus({ preventScroll:true }); }
   aplicarEstoque();
   atualizarResumo();
+}
+
+/* ════ COMBOS (Etapa 3) ════
+   Os combos vêm do servidor (só os que valem hoje). Na sacola, cada combo é UMA entrada com as escolhas do cliente (ponto da carne, Normal/Zero);
+   o servidor confere tudo de novo (vigência, itens e preço fechado) e reparte o preço entre os itens, então a produção continua vendo cada lanche. */
+let COMBOS = [], combosBag = [], cbUid = 1, cbDraft = null;
+const qtdSacola = () => order.length + combosBag.reduce((a, c) => a + c.itens.length, 0);
+async function chamarPedidos(corpo, ms){
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), ms || 8000);
+  try { const r = await fetch(PEDIDOS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(corpo), signal: ctrl.signal }); return await r.json(); }
+  catch (e) { return { ok:false, codigo:'rede', erro:'Sem conexão.' }; } finally { clearTimeout(timer); }
+}
+const imgOk = u => /^https:\/\/[^\s"'<>]+$/i.test(u) || /^[\w-]+\.(webp|png|jpe?g)$/i.test(u);
+function comboIndisponivel(c){
+  return c.itens.some(it => { const p = PRODUCTS[it.pid]; if (!p) return true; if (esgotado(it.pid)) return true;
+    if (p.type === 'bebida') return it.variant ? varianteEsgotada(it.pid, it.variant) : VARIANTES.every(v => varianteEsgotada(it.pid, v));
+    if (p.type === 'burger') return tamanhoEsgotado(it.tam); return false; });
+}
+function atualizarChips(){
+  document.querySelectorAll('#chips .chip').forEach(c => { const s = document.getElementById(c.dataset.sec); c.style.display = (s && s.style.display === 'none') ? 'none' : ''; });
+  document.getElementById('chips').style.display = [...document.querySelectorAll('#chips .chip')].filter(c => c.style.display !== 'none').length > 1 ? '' : 'none';
+}
+function desenharCombos(){
+  const lista = COMBOS.filter(c => c.itens.every(it => PRODUCTS[it.pid]));
+  const sec = document.getElementById('sec-combos');
+  if (!lista.length || (LOJA_FECHADA && !APENAS_ACAI)) { sec.style.display = 'none'; atualizarChips(); return; }
+  document.getElementById('cards-combos').innerHTML = lista.map(c => {
+    const off = comboIndisponivel(c), eco = Math.round((c.precoLista - c.preco) * 100) / 100;
+    const foto = c.imagem && imgOk(c.imagem) ? '<img src="' + esc(c.imagem) + '" alt="' + esc(c.nome) + '" loading="lazy">' : '<div class="pimg-ph"><span class="cb-ico">🎁</span></div>';
+    return '<article class="pcard' + (off ? ' sold-out' : '') + '"><div class="pimg" style="aspect-ratio:16/9">' + foto + '</div><div class="pbody"><h3 class="pname">' + esc(c.nome) + '</h3>'
+      + (c.descricao ? '<p class="pdesc">' + esc(c.descricao) + '</p>' : '')
+      + '<ul class="cb-itens">' + c.itens.map(it => '<li>' + it.qtd + '× ' + esc(PRODUCTS[it.pid].name) + (PRODUCTS[it.pid].type === 'burger' ? ' · ' + gramTxt(PRODUCTS[it.pid], it.tam) : '') + (it.variant ? ' · ' + esc(it.variant) : '') + '</li>').join('') + '</ul>'
+      + '<div class="cb-preco"><b>' + fmtUi(c.preco) + '</b>' + (eco > 0 ? '<s>' + fmtUi(c.precoLista) + '</s>' : '') + '</div>'
+      + (eco > 0 ? '<div class="cb-eco">Você economiza ' + fmtUi(eco) + '</div>' : '') + (c.ate ? '<div class="cb-ate">Só até ' + c.ate.slice(8) + '/' + c.ate.slice(5, 7) + '</div>' : '')
+      + '<button type="button" class="pcta"' + (off ? ' disabled' : '') + ' onclick="abrirCombo(\'' + esc(c.id) + '\')">' + (off ? 'Esgotado por hoje' : 'Montar combo') + '</button></div></article>';
+  }).join('');
+  sec.style.display = ''; atualizarChips();
+}
+async function carregarCombos(){
+  const r = await chamarPedidos({ acao:'combos_ativos' }, 8000);
+  if (r && r.ok) { COMBOS = r.combos || []; desenharCombos(); }
+}
+/* antes de pagar: confirma de novo quais combos ainda valem e o preço atual (some da sacola o que saiu do ar) */
+async function sincronizarCombos(){
+  const r = await chamarPedidos({ acao:'combos_ativos' }, 6000); if (!r || !r.ok) return;
+  COMBOS = r.combos || []; const antes = combosBag.length;
+  combosBag = combosBag.filter(b => COMBOS.some(c => c.id === b.id)); combosBag.forEach(b => { const c = COMBOS.find(x => x.id === b.id); b.preco = c.preco; b.nome = c.nome; });
+  desenharCombos(); if (combosBag.length < antes) { aviso('🎁<br>Um combo saiu do ar<br>e foi tirado da sacola'); } render();
+}
+function abrirCombo(id, editUid){
+  const c = COMBOS.find(x => x.id === id); if (!c) return;
+  if (!editUid && (LOJA_FECHADA && !APENAS_ACAI)) { aviso('😴<br>Encerramos<br>por hoje'); return; }
+  const ex = editUid ? combosBag.find(x => x.uid === editUid) : null, comps = [];
+  c.itens.forEach(it => { for (let k = 0; k < it.qtd; k++) comps.push({ pid: it.pid, tam: it.tam, fixo: it.variant || '' }); });
+  cbDraft = { c, editUid: editUid || null, obs: ex ? ex.obs : '', escolhas: comps.map((cp, i) => { const p = PRODUCTS[cp.pid], prev = ex && ex.itens[i];
+    return { pid: cp.pid, tipo: p.type, nome: p.name, tam: cp.tam, fixo: cp.fixo, ponto: prev ? prev.ponto : 'Ao ponto',
+             variant: cp.fixo || (prev ? prev.variant : (VARIANTES.find(v => !varianteEsgotada(cp.pid, v)) || 'Normal')) }; }) };
+  desenharCombo(); document.getElementById('dlg-combo').classList.add('show');
+}
+function desenharCombo(){
+  const d = cbDraft, c = d.c;
+  document.getElementById('dlg-combo-t').textContent = c.nome; document.getElementById('dlg-combo-desc').textContent = c.descricao || '';
+  document.getElementById('dlg-combo-body').innerHTML = d.escolhas.map((e, i) => {
+    let ctl;
+    if (e.tipo === 'burger') ctl = '<div class="psizes">' + PONTOS.map(p => '<button type="button" class="psz" role="radio" aria-checked="' + (e.ponto === p) + '" onclick="setCbPonto(' + i + ',' + PONTOS.indexOf(p) + ')"><span class="psz-g" style="font-size:12.5px">' + p + '</span></button>').join('') + '</div>';
+    else if (e.fixo) ctl = '<div class="psz-note">' + esc(e.fixo) + '</div>';
+    else ctl = '<div class="psizes dois">' + VARIANTES.map(v => '<button type="button" class="psz" role="radio" aria-checked="' + (e.variant === v) + '"' + (varianteEsgotada(e.pid, v) ? ' disabled' : '') + ' onclick="setCbVar(' + i + ',\'' + v + '\')"><span class="psz-g" style="font-size:13px">' + v + '</span>' + (varianteEsgotada(e.pid, v) ? '<span class="psz-s">Esgotado</span>' : '') + '</button>').join('') + '</div>';
+    return '<div class="cbrow"><div class="cbn">' + esc(e.nome) + (e.tipo === 'burger' ? ' · ' + gramTxt(PRODUCTS[e.pid], e.tam) : '') + '</div>' + ctl + '</div>';
+  }).join('') + '<div class="cbrow"><div class="cbn">Observação (opcional)</div><input class="ifield" type="text" maxlength="100" placeholder="Ex.: sem cebola" value="' + esc(d.obs) + '" oninput="cbDraft.obs=this.value"></div>';
+  document.getElementById('dlg-combo-ok').textContent = (d.editUid ? 'Salvar alterações' : 'Adicionar à sacola') + ' · ' + fmtUi(c.preco);
+}
+function setCbPonto(i, k){ cbDraft.escolhas[i].ponto = PONTOS[k]; desenharCombo(); }
+function setCbVar(i, v){ cbDraft.escolhas[i].variant = v; desenharCombo(); }
+function fecharCombo(){ document.getElementById('dlg-combo').classList.remove('show'); cbDraft = null; }
+function confirmarCombo(){
+  const d = cbDraft; if (!d) return;
+  const itens = d.escolhas.map(e => ({ pid: e.pid, tipo: e.tipo, nome: e.nome, tam: e.tam, ponto: e.tipo === 'burger' ? e.ponto : '', variant: e.tipo === 'bebida' ? e.variant : '' }));
+  const obs = (d.obs || '').trim();
+  if (d.editUid) { const b = combosBag.find(x => x.uid === d.editUid); if (b) { b.itens = itens; b.obs = obs; b.preco = d.c.preco; } }
+  else if (combosBag.length >= 10) { aviso('Limite de 10 combos<br>por pedido'); return; }
+  else combosBag.push({ uid: cbUid++, id: d.c.id, nome: d.c.nome, preco: d.c.preco, obs, itens });
+  fecharCombo(); render(); snack('✅ ' + d.c.nome + ' na sacola', 'Ver sacola', irSacola);
+}
+const descCombo = i => i.nome + (i.tipo === 'burger' ? ' ' + gramTxt(PRODUCTS[i.pid], i.tam) + ' · ' + i.ponto : ' · ' + i.variant);
+function combosHtml(){
+  return combosBag.map(b => '<div class="oitem cb-bag"><div class="otop"><div class="oname">🎁 ' + esc(b.nome) + '</div><div class="oprice">' + fmtUi(b.preco) + '</div></div>'
+    + '<div class="cbl">' + b.itens.map(i => '• ' + esc(descCombo(i))).join('<br>') + (b.obs ? '<br>📝 ' + esc(b.obs) : '') + '</div>'
+    + '<div class="oact"><button type="button" class="obtn edit" onclick="maisCombo(' + b.uid + ')">+ Mais um igual</button>'
+    + '<button type="button" class="obtn edit" onclick="abrirCombo(\'' + esc(b.id) + '\',' + b.uid + ')">Editar</button>'
+    + '<button type="button" class="obtn del" onclick="removerCombo(' + b.uid + ')">Remover</button></div></div>').join('');
+}
+function maisCombo(u){ const b = combosBag.find(x => x.uid === u); if (!b) return; if (combosBag.length >= 10) { snack('Limite de 10 combos por pedido'); return; } combosBag.push(Object.assign({}, b, { uid: cbUid++, itens: b.itens.map(i => Object.assign({}, i)) })); render(); }
+function removerCombo(u){ const pos = combosBag.findIndex(x => x.uid === u); if (pos < 0) return; const [b] = combosBag.splice(pos, 1); render(); snack('Combo removido da sacola', 'Desfazer', () => { combosBag.splice(Math.min(pos, combosBag.length), 0, b); render(); }); }
+const combosParaPainel = () => combosBag.map(b => ({ id: b.id, itens: b.itens.map((i, k) => ({ pid: i.pid, ponto: i.ponto, variant: i.variant, obs: k === b.itens.findIndex(x => x.tipo === 'burger') ? b.obs : '' })) }));
+
+/* ════ CUPOM (Etapa 3) ════
+   O servidor calcula o desconto (e confere tudo de novo ao criar o pedido). Aqui só mostramos e revalidamos quando a sacola, a entrega ou o telefone mudam. */
+let CUPOM = null, cupomTimer = null;
+const descontoAtual = () => !CUPOM ? 0 : (CUPOM.freteGratis && !freteDefinido() ? 0 : CUPOM.desconto);
+const descontoItens = () => (CUPOM && !CUPOM.freteGratis) ? CUPOM.desconto : 0;
+const assinaturaCupom = () => JSON.stringify([itensParaPainel(), combosParaPainel(), freteDefinido() ? FRETE.valor : null, telefoneValido() ? valorCampo('cli-tel') : '']);
+const corpoValidar = codigo => ({ acao:'cupom_validar', cupom: codigo, itens: itensParaPainel(), combos: combosParaPainel(), telefone: telefoneValido() ? mascaraTel(valorCampo('cli-tel')) : '', frete: freteDefinido() ? FRETE.valor : null });
+function msgCupom(txt, tipo){ const m = document.getElementById('cupom-msg'); if (!m) return; m.className = 'cupom-msg' + (tipo ? ' ' + tipo : ''); m.textContent = txt || ''; }
+function pintarCupom(){
+  const f = document.getElementById('cupom-form'), m = document.getElementById('cupom-msg'), row = document.getElementById('res-desc-row');
+  if (CUPOM) {
+    f.style.display = 'none'; row.style.display = '';
+    document.getElementById('res-desc-lbl').textContent = '🏷️ Cupom ' + CUPOM.codigo + (CUPOM.freteGratis ? ' (frete grátis)' : '');
+    document.getElementById('res-desc').textContent = '−' + fmtUi(descontoAtual());
+    m.className = 'cupom-msg ok'; m.innerHTML = '✅ Cupom <b>' + esc(CUPOM.codigo) + '</b> aplicado<button type="button" onclick="removerCupom()">remover</button>';
+  } else { f.style.display = ''; row.style.display = 'none'; if (m.querySelector && m.querySelector('button')) { m.className = 'cupom-msg'; m.textContent = ''; } }
+}
+async function aplicarCupom(){
+  const inp = document.getElementById('cupom-cod'), cod = (inp.value || '').trim(); if (!cod) { msgCupom('Digite o código do cupom.', 'erro'); return; }
+  if (!qtdSacola()) { msgCupom('Adicione itens à sacola primeiro.', 'erro'); return; }
+  const b = document.getElementById('cupom-ok'); b.disabled = true; msgCupom('Conferindo o cupom…');
+  const r = await chamarPedidos(corpoValidar(cod), 8000); b.disabled = false;
+  if (r && r.ok) { CUPOM = { codigo: r.cupom, desconto: r.desconto, freteGratis: !!r.freteGratis, sig: assinaturaCupom() }; inp.value = ''; atualizarResumo(true); }
+  else msgCupom(r && r.codigo === 'rede' ? 'Não consegui conferir agora. Tente de novo.' : (r && r.erro) || 'Cupom inválido.', 'erro');
+}
+function removerCupom(){ CUPOM = null; clearTimeout(cupomTimer); atualizarResumo(true); msgCupom(''); }
+function agendarRevalidarCupom(){ if (!CUPOM || CUPOM.sig === assinaturaCupom()) return; clearTimeout(cupomTimer); cupomTimer = setTimeout(revalidarCupom, 500); }
+/* true = pode seguir (sem cupom, cupom ainda vale, ou sem internet para conferir: o servidor confere de qualquer jeito) */
+async function revalidarCupom(){
+  if (!CUPOM) return true; const sig = assinaturaCupom(), codigo = CUPOM.codigo, r = await chamarPedidos(corpoValidar(codigo), 8000);
+  if (!CUPOM) return true;
+  if (r && r.ok) { CUPOM.desconto = r.desconto; CUPOM.freteGratis = !!r.freteGratis; CUPOM.sig = sig; atualizarResumo(true); return true; }
+  if (r && (r.codigo === 'cupom' || r.codigo === 'combo')) { CUPOM = null; atualizarResumo(true); msgCupom('O cupom ' + codigo + ' foi removido: ' + r.erro, 'erro'); aviso('🏷️<br>Cupom ' + esc(codigo) + ' removido.<br>Confira o total'); return false; }
+  return true;
 }
 
 /* ════ NAVEGAÇÃO ════ */
@@ -1618,7 +1795,7 @@ const normTxt = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLow
 const valorCampo = id => (document.getElementById(id).value || '').trim();
 const freteDefinido = () => FRETE.status === 'ok';
 const centavos = v => Math.round(Number(v) * 100);
-const totalFinal = () => (centavos(totalPedido()) + (freteDefinido() ? centavos(FRETE.valor) : 0)) / 100;
+const totalFinal = () => Math.max(0, centavos(totalPedido()) + (freteDefinido() ? centavos(FRETE.valor) : 0) - centavos(descontoAtual())) / 100;
 const fmtKm = km => String(km).replace('.', ',');
 
 function cepDigitado(el){
@@ -1724,9 +1901,10 @@ function setPagamento(p){
   if (FRETE_URL) { ultimaConsultaFrete = ''; calcularFrete(); } else atualizarResumo();
 }
 
-function atualizarResumo(){
+function atualizarResumo(semRevalidar){
   const sub = totalPedido();
-  document.getElementById('sec-resumo').style.display = order.length ? 'block' : 'none';
+  document.getElementById('sec-resumo').style.display = qtdSacola() ? 'block' : 'none';
+  if (!qtdSacola() && CUPOM) CUPOM = null;
   document.getElementById('res-sub').textContent = fmtUi(sub);
   let lbl = '🛵 Entrega', val = 'a confirmar', nota = '';
   if (FRETE.status === 'ok') {
@@ -1743,10 +1921,11 @@ function atualizarResumo(){
   }
   document.getElementById('res-frete-lbl').textContent = lbl;
   document.getElementById('res-frete').textContent = val;
-  document.getElementById('res-total').textContent = freteDefinido() ? fmtUi(totalFinal()) : fmtUi(sub) + ' + entrega';
+  document.getElementById('res-total').textContent = freteDefinido() ? fmtUi(totalFinal()) : fmtUi(sub - descontoItens()) + ' + entrega';
   document.getElementById('res-nota').textContent = nota;
   document.getElementById('total-lbl').textContent = freteDefinido() ? 'Total' : 'Produtos';
-  document.getElementById('total').textContent = fmtUi(freteDefinido() ? totalFinal() : sub);
+  document.getElementById('total').textContent = fmtUi(freteDefinido() ? totalFinal() : sub - descontoItens());
+  pintarCupom(); if (!semRevalidar) agendarRevalidarCupom();
 }
 
 /* ════ PAGAMENTO ════ */
@@ -1759,6 +1938,7 @@ function passosHtml(passos){
 /* Antes de finalizar, se a configuração tem mais de 5 min, confirma de novo na planilha
    (loja ainda aberta? número do WhatsApp?). Sem confirmação, o pedido não segue. */
 async function abrirPagamento(){
+  if (combosBag.length) await sincronizarCombos();
   if (Date.now() - CONFIG_EM > 5 * 60 * 1000) {
     const c = await carregarConfigPlanilha();
     if (!c) { aviso('⚠️<br>Não conseguimos confirmar<br>a loja. Tente de novo'); return; }
@@ -1774,7 +1954,7 @@ async function abrirPagamento(){
 }
 function abrirPagamentoInterno(){
   if (LOJA_FECHADA && !APENAS_ACAI){ aviso('😴<br>Encerramos<br>por hoje'); return; }
-  if (!order.length){ aviso('🛒<br>Adicione itens<br>ao seu pedido'); return; }
+  if (!qtdSacola()){ aviso('🛒<br>Adicione itens<br>ao seu pedido'); return; }
   // Confere na mesma ordem da tela: nome → CEP → rua → número → bairro
   const cepOk = valorCampo('cli-cep').replace(/\D/g,'').length === 8;
   const faltando = [
@@ -1793,7 +1973,7 @@ function abrirPagamentoInterno(){
   const comPix = PAGAMENTO === 'pix' && freteDefinido();
   const linhaTotal = freteDefinido()
     ? '<div class="pay-tl">Total com entrega</div><div class="pay-total" id="pay-total">' + fmtUi(totalFinal()) + '</div>'
-    : '<div class="pay-tl">Produtos</div><div class="pay-total" id="pay-total">' + fmtUi(totalPedido()) + '</div>'
+    : '<div class="pay-tl">Produtos</div><div class="pay-total" id="pay-total">' + fmtUi(totalPedido() - descontoItens()) + '</div>'
       + '<div class="pay-note" style="margin-top:-8px">+ entrega a confirmar pela equipe</div>';
 
   let html;
@@ -1864,7 +2044,7 @@ function mascaraTel(v){
   if (d.length <= 10) return '(' + d.slice(0,2) + ') ' + d.slice(2,6) + '-' + d.slice(6);
   return '(' + d.slice(0,2) + ') ' + d.slice(2,7) + '-' + d.slice(7);
 }
-function telDigitado(el){ el.value = mascaraTel(el.value); }
+function telDigitado(el){ el.value = mascaraTel(el.value); agendarRevalidarCupom(); }
 /* nome + sobrenome (ajuda o atendimento a reconhecer clientes que já pediram antes) */
 function nomeCompletoOk(){
   return valorCampo('cli-nome').split(/\s+/).filter(p => p.replace(/[^A-Za-zÀ-ÿ]/g,'').length >= 2).length >= 2;
@@ -1890,7 +2070,7 @@ async function salvarPedidoNoPainel(corpo){
     // text/plain evita a "consulta prévia" (CORS) que o Apps Script não responde
     const res = await fetch(PEDIDOS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(corpo), signal: ctrl.signal });
     const j = await res.json();
-    return j && j.ok ? { ok:true, numero: Number(j.numero) || null, id: j.id ? String(j.id) : null, repetido: !!j.repetido } : { ok:false, motivo:(j && j.codigo) || 'recusado' };
+    return j && j.ok ? { ok:true, numero: Number(j.numero) || null, id: j.id ? String(j.id) : null, repetido: !!j.repetido } : { ok:false, motivo:(j && j.codigo) || 'recusado', erro: (j && j.erro) || '' };
   } catch (e) {
     return { ok:false, motivo: e && e.name === 'AbortError' ? 'demorou' : 'rede' };
   } finally { clearTimeout(timer); }
@@ -1905,22 +2085,24 @@ let pixSalvo = null;   // { id, assinatura, numero } do último pedido gravado
 function dadosDoPedido(){
   const sub = totalPedido();
   return { nome: valorCampo('cli-nome'), tel: mascaraTel(valorCampo('cli-tel')), rua: valorCampo('cli-rua'), num: valorCampo('cli-num'),
-           bairro: valorCampo('cli-bairro'), comp: valorCampo('cli-comp'), cep: valorCampo('cli-cep'), sub, total: freteDefinido() ? totalFinal() : sub };
+           bairro: valorCampo('cli-bairro'), comp: valorCampo('cli-comp'), cep: valorCampo('cli-cep'), sub, total: freteDefinido() ? totalFinal() : sub - descontoItens() };
 }
 function corpoParaPainel(pedidoId){
   const d = dadosDoPedido();
   return { acao:'criar_pedido', pedidoId, teste: MODO_TESTE, testeChave: MODO_TESTE ? TESTE_PARAM : undefined, pagamento: PAGAMENTO, origem: MODO_TESTE ? 'site-teste' : 'site',
     cliente:{ nome: d.nome, telefone: d.tel, endereco:{ rua: d.rua, numero: d.num, bairro: d.bairro, cep: d.cep, complemento: d.comp, cidade: CIDADE_ENTREGA } },
-    itens: itensParaPainel(), frete: freteDefinido() ? FRETE.valor : null, total: freteDefinido() ? d.total : null,
+    itens: itensParaPainel(), combos: combosParaPainel(), cupom: CUPOM ? CUPOM.codigo : '', frete: freteDefinido() ? FRETE.valor : null, total: freteDefinido() ? d.total : null,
     aceitaPromocao: !!(document.getElementById('cli-promo') || {}).checked, nascimento: valorCampo('cli-nasc') };
 }
-const assinaturaPedido = () => JSON.stringify([itensParaPainel(), freteDefinido() ? FRETE.valor : null, dadosDoPedido(), PAGAMENTO]);   // mudou algo → é outro pedido
+const pedidoJaGravado = () => !!pixSalvo && pixSalvo.assinatura === assinaturaPedido();   // este mesmo pedido já está no servidor (com o cupom dele)
+const assinaturaPedido = () => JSON.stringify([itensParaPainel(), combosParaPainel(), CUPOM ? CUPOM.codigo : '', freteDefinido() ? FRETE.valor : null, dadosDoPedido(), PAGAMENTO]);   // mudou algo → é outro pedido
 
 async function gerarPixTela(){
   if (enviando) return;
   enviando = true;
   const btn = document.getElementById('btn-pagar-pix');
   if (btn){ btn.disabled = true; btn.textContent = '⏳ Gerando seu Pix…'; }
+  if (CUPOM && !pedidoJaGravado() && !(await revalidarCupom())) { enviando = false; fecharPagamento(); return; }       // cupom que não vale mais: avisa antes de gerar o Pix (pedido já gravado: o uso é dele mesmo)
   const assin = assinaturaPedido();
   let numero = null;
   if (pixSalvo && pixSalvo.assinatura === assin) {            // voltou na tela sem mudar nada: reaproveita o mesmo pedido
@@ -1928,6 +2110,12 @@ async function gerarPixTela(){
   } else {
     currentPixId = gerarIdPedido();
     const r = await salvarPedidoNoPainel(corpoParaPainel(currentPixId));
+    if (!r.ok && (r.motivo === 'cupom' || r.motivo === 'combo')) {      // o servidor recusou cupom/combo: nada de plano B, o cliente precisa saber
+      enviando = false; fecharPagamento();
+      if (r.motivo === 'cupom') { const c = CUPOM && CUPOM.codigo; CUPOM = null; atualizarResumo(true); msgCupom((c ? 'O cupom ' + c + ' foi recusado: ' : '') + r.erro, 'erro'); }
+      else await sincronizarCombos();
+      aviso('⚠️<br>' + esc(r.erro || 'Confira seu pedido') + '<br>Confira o total e finalize de novo'); return;
+    }
     if (!r.ok) {                                              // plano B: fluxo de sempre, pelo WhatsApp
       console.warn('[Cunhos] Pix na tela indisponível (' + r.motivo + '). Seguindo pelo WhatsApp.');
       aviso('⚠️<br>Não deu para gerar o Pix agora.<br>Vamos finalizar pelo WhatsApp');
@@ -1980,6 +2168,7 @@ async function enviarPedido(){
   if (enviando) return;            // evita pedido duplicado por toque duplo
   enviando = true;
   setTimeout(() => { enviando = false; }, MODO_TESTE ? 15000 : 4000);
+  if (CUPOM && !pedidoJaGravado() && !(await revalidarCupom())) { enviando = false; fecharPagamento(); return; }       // cupom que não vale mais: avisa antes de abrir o WhatsApp
 
   const nome   = valorCampo('cli-nome');
   const tel    = mascaraTel(valorCampo('cli-tel'));
@@ -1990,7 +2179,7 @@ async function enviarPedido(){
   const cep    = valorCampo('cli-cep');
   const sub    = totalPedido();
   const comPix = PAGAMENTO === 'pix' && freteDefinido();
-  const total  = freteDefinido() ? totalFinal() : sub;
+  const total  = freteDefinido() ? totalFinal() : sub - descontoItens();
 
   // Garante que temos um ID de pedido (pode ser chamado sem passar por abrirPagamento)
   if (pixSalvo && pixSalvo.assinatura === assinaturaPedido()) currentPixId = pixSalvo.id;   // este mesmo pedido já foi gravado: não cria outro
@@ -2006,8 +2195,15 @@ async function enviarPedido(){
   if (cep)  msg += '📮 CEP: ' + cep + '\n';
   if (comp) msg += '🏠 Compl.: ' + comp + '\n';
   msg += '━━━━\n\n';
+  let nCombo = 0;
+  combosBag.forEach(b => {
+    nCombo++; msg += '*' + nCombo + '. 🎁 COMBO ' + b.nome + '*\n';
+    b.itens.forEach(i => { msg += '   • ' + descCombo(i) + '\n'; });
+    if (b.obs) msg += '   📝 Obs: ' + b.obs + '\n';
+    msg += '   💵 ' + fmt(b.preco) + '\n\n';
+  });
   order.forEach((it,i) => {
-    msg += '*' + (i+1) + '. ' + it.p.emoji + ' ' + it.p.name + '*\n';
+    msg += '*' + (nCombo + i + 1) + '. ' + it.p.emoji + ' ' + it.p.name + '*\n';
     if (it.p.type === 'burger'){
       msg += '   Carne: ' + (it.p.duplo ? ((it.size*2)+'g (2× '+it.size+'g)') : (it.size+'g')) + '\n';
       msg += '   Ponto: ' + it.ponto + '\n';
@@ -2036,12 +2232,13 @@ async function enviarPedido(){
   });
   msg += '━━━━\n';
   msg += '🧾 Produtos: ' + fmt(sub) + '\n';
+  if (CUPOM && descontoAtual() > 0) msg += '🏷️ Cupom ' + CUPOM.codigo + ': −' + fmt(descontoAtual()) + (CUPOM.freteGratis ? ' (frete grátis)' : '') + '\n';
   if (freteDefinido()) {
     msg += '🛵 Entrega: ' + fmt(FRETE.valor) + ' (' + fmtKm(FRETE.km) + ' km' + (FRETE.tabela ? ' · ' + FRETE.tabela : '') + ')\n';
     msg += '💰 *TOTAL: ' + fmt(total) + '*\n';
   } else {
     msg += '🛵 Entrega: *a confirmar pela equipe*\n';
-    msg += '💰 *TOTAL: ' + fmt(sub) + ' + entrega*\n';
+    msg += '💰 *TOTAL: ' + fmt(sub - descontoItens()) + ' + entrega*\n';
   }
   msg += '💳 Pagamento: *' + (PAGAMENTO === 'pix' ? 'Pix antecipado' : 'Cartão na entrega') + '*\n\n';
 
@@ -2151,6 +2348,7 @@ async function iniciar() {
     desenharCards();
     desenharPagamentos();
     render();
+    carregarCombos();                       // combos do dia (não atrasa o cardápio; se falhar, simplesmente não aparecem)
     const st = $('status-loja');
     if (LOJA_FECHADA && APENAS_ACAI) {
       // Hambúrguer fechado, mas açaí continua disponível

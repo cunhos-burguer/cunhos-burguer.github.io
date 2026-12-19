@@ -129,7 +129,7 @@ function linhaItem(g) {
   const i = g.item, E = App.E, pr = E.catalogo.produtos[i.pid];
   if (i.tipo === 'burger') {
     const ponto = Math.max(0, PONTOS.indexOf(i.ponto)), tamTxt = pr.carnes === 2 ? `${i.tam * 2} g (2×${i.tam})` : i.tam + ' g';
-    return `<div class="it"><div class="tit"><span class="q">${g.qtd}×</span><span class="nm">${esc(i.nome)}</span><span class="gr">${tamTxt}</span><span class="pt pt-${ponto}">${esc(i.ponto)}</span></div>
+    return `<div class="it"><div class="tit"><span class="q">${g.qtd}×</span><span class="nm">${esc(i.nome)}${i.combo ? ' 🎁' : ''}</span><span class="gr">${tamTxt}</span><span class="pt pt-${ponto}">${esc(i.ponto)}</span></div>
       <div class="base">${esc(pr.ingredientes.join(' · '))}</div>
       ${(i.rem.length || i.add.length) ? `<div class="mods">${i.rem.map(r => `<span class="sem">SEM ${esc(r)}</span>`).join('')}${i.add.map(a => `<span class="mais">+ ${esc(nomeAdd(a, E))}${a === 'carne' ? ' ' + i.tam + ' g' : ''}</span>`).join('')}</div>` : ''}
       ${i.obs ? `<div class="obs">📝 ${esc(i.obs)}</div>` : ''}</div>`;
@@ -140,7 +140,7 @@ function linhaItem(g) {
 function cartao(p) {
   const meta = App.E.config.metaProducaoMin * 60000;
   return `<div class="ped" data-id="${p.id}">
-    <div class="cab"><span class="n">#${p.numero}</span><div><div class="cli">${esc(p.cliente.nome)}${p.teste ? ' <span class="chip verm">🧪 TESTE</span>' : ''}</div><div class="mudo">pago às ${hhmm(p.pagoEm)} · ${esc(p.cliente.endereco.bairro)}</div></div>
+    <div class="cab"><span class="n">#${p.numero}</span><div><div class="cli">${esc(p.cliente.nome)}${p.teste ? ' <span class="chip verm">🧪 TESTE</span>' : ''}</div><div class="mudo">pago às ${hhmm(p.pagoEm)} · ${esc(p.cliente.endereco.bairro)}${combosDoPedido(p).length ? ' · 🎁 Combo: ' + esc(combosDoPedido(p).join(', ')) : ''}</div></div>
       <div class="cron"><span class="tempo" data-ini="${p.producaoInicio}"></span><span class="mudo leg">restam</span></div></div>
     ${blocoCarnes(p)}
     <div class="barra" data-barra="${p.producaoInicio}"><i></i></div>

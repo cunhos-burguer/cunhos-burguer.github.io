@@ -83,6 +83,8 @@ function chipsCliente(p, E) {
   if (p.divergencia) c.push('<span class="chip amar">⚠ ' + (p.freteNaoConferido ? 'frete não conferido: confira o valor' : 'valor do site diferente (frete recalculado: ' + brl(p.frete) + ')') + '</span>');
   if (p.possivelDuplicado) c.push('<span class="chip verm">⚠ parece repetido do pedido #' + esc(String(p.possivelDuplicado)) + '</span>');
   if (p.freteAConfirmar) c.push('<span class="chip amar">🛵 frete a confirmar</span>');
+  if (p.cupom) c.push('<span class="chip verde">🏷️ Cupom ' + esc(p.cupom) + ' −' + brl(p.desconto || 0) + '</span>');
+  combosDoPedido(p).forEach(n => c.push('<span class="chip laranja">🎁 Combo ' + esc(n) + '</span>'));
   if (p.pagamento === 'cartao') c.push('<span class="chip azul">💳 cartão na entrega</span>');
   if (!ehRecorrente(p)) c.push('<span class="chip azul">🆕 Cliente novo</span>');
   else c.push(`<span class="chip laranja">🔁 ${p.ordemDoCliente}º pedido</span>`);
@@ -129,7 +131,7 @@ function cartao(p) {
     </div>
     <details data-det="${p.id}" ${abertos.has(p.id) ? 'open' : ''}><summary>Detalhes e histórico</summary><div class="det">
       📍 ${esc(a.rua)}, ${esc(a.numero)} — ${esc(a.bairro)}${a.complemento ? ' (' + esc(a.complemento) + ')' : ''}${a.cep ? ' · CEP ' + esc(a.cep) : ''}<br>
-      Subtotal ${brl(p.subtotal)} + frete ${brl(p.frete)} = <b>${brl(p.total)}</b> (Pix)<br>
+      Subtotal ${brl(p.subtotal)} + frete ${brl(p.frete)}${p.desconto ? ' − cupom ' + esc(p.cupom || '') + ' ' + brl(p.desconto) : ''} = <b>${brl(p.total)}</b> (${p.pagamento === 'cartao' ? 'cartão' : 'Pix'})<br>
       ${p.historico.map(h => `${hhmm(h.quando)} — ${esc(h.acao)}`).join('<br>')}
       ${ativo ? `<div style="margin-top:8px"><button class="btn peq perigo" data-a="cancelar">Cancelar pedido</button></div>` : ''}
     </div></details>

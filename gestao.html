@@ -31,6 +31,7 @@
 .tres { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
 .help { background:#1b1b1b; border:1px dashed var(--borda); border-radius:12px; padding:10px; font-size:13px; color:var(--mudo); margin-bottom:12px; }
 .mudo { color:var(--mudo); font-size:13px; }
+.ok { color:#3ddc84; font-size:13px; font-weight:700; }
 .barra { background:#111; border-radius:6px; height:14px; position:relative; min-width:60px; }
 .barra > i { display:block; height:100%; background:var(--laranja); border-radius:6px; }
 .linha-bar { display:grid; grid-template-columns:44px 1fr 90px; gap:8px; align-items:center; font-size:13px; margin:3px 0; }
@@ -49,6 +50,7 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
   <button class="aba" data-aba="plataformas" type="button">🛵 iFood / 99</button>
   <button class="aba" data-aba="fechamento" type="button">🧾 Fechamento do dia</button>
   <button class="aba" data-aba="clientes" type="button">👥 Clientes</button>
+  <button class="aba" data-aba="promos" type="button">🏷️ Promoções</button>
   <button class="aba" data-aba="mensagens" type="button">💬 Mensagens da loja</button>
   <button class="aba" data-aba="avisos" type="button">🔔 Avisos de pedido</button>
 </div>
@@ -57,6 +59,7 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
   <div id="v-plataformas" hidden></div>
   <div id="v-fechamento" hidden></div>
   <div id="v-clientes" hidden></div>
+  <div id="v-promos" hidden></div>
   <div id="v-mensagens" hidden></div>
   <div id="v-avisos" hidden></div>
 </div>
@@ -90,8 +93,8 @@ let periodo = { nome: '7 dias', de: somaDias(hojeIso(), -6), ate: hojeIso() }, a
 /* ───────── abas ───────── */
 function trocarAba(a) {
   aba = a; $$('.aba').forEach(x => x.classList.toggle('on', x.dataset.aba === a));
-  ['resumo', 'plataformas', 'fechamento', 'clientes', 'mensagens', 'avisos'].forEach(k => { $('#v-' + k).hidden = k !== a; });
-  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes(); if (a === 'mensagens') carregarMensagens(); if (a === 'avisos') carregarAvisos();
+  ['resumo', 'plataformas', 'fechamento', 'clientes', 'promos', 'mensagens', 'avisos'].forEach(k => { $('#v-' + k).hidden = k !== a; });
+  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes(); if (a === 'promos') carregarPromos(); if (a === 'mensagens') carregarMensagens(); if (a === 'avisos') carregarAvisos();
 }
 $$('.aba').forEach(b => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
 $('#btn-sair').addEventListener('click', () => { if (confirm('Sair da Gestão?')) sair(); });
@@ -149,6 +152,7 @@ function desenharResumo() {
       card('Site', brl(r.total), r.pedidos + ' pedido' + (r.pedidos === 1 ? '' : 's')) +
       card('Produtos (site)', brl(r.produtos), 'sem o frete') +
       card('Frete (site)', brl(r.frete), 'cobrado dos clientes') +
+      (r.desconto ? card('Descontos de cupom', '−' + brl(r.desconto), r.cupons + ' pedido' + (r.cupons === 1 ? '' : 's') + ' com cupom') : '') +
       card('Ticket médio', brl(r.ticket), 'por pedido no site') +
       card('Lanches', g.lanches, g.lanchesSite + ' site · ' + g.lanchesPlataformas + ' iFood/99') +
       card('iFood / 99', brl(g.plataformas), Object.values(pl.porPlataforma).map(p => esc(p.nome) + ' ' + brl(p.valor)).join(' · ')) +
@@ -174,7 +178,7 @@ function desenharResumo() {
 }
 function exportarResumo() {
   const r = R.resumo, g = R.geral, L = [['Cunhos Burguer — resumo', brAno(R.de) + ' a ' + brAno(R.ate)], [],
-    ['Faturamento 3 canais', num(g.faturamento)], ['Site (total)', num(r.total)], ['Produtos (site)', num(r.produtos)], ['Frete (site)', num(r.frete)], ['iFood/99', num(g.plataformas)],
+    ['Faturamento 3 canais', num(g.faturamento)], ['Site (total)', num(r.total)], ['Produtos (site)', num(r.produtos)], ['Frete (site)', num(r.frete)], ['Descontos de cupom', num(r.desconto || 0)], ['iFood/99', num(g.plataformas)],
     ['Pedidos no site', r.pedidos], ['Ticket médio', num(r.ticket)], ['Lanches (3 canais)', g.lanches], ['Cancelados', r.cancelados], ['Brindes', r.brindes], [],
     ['Dia', 'Pedidos', 'Produtos', 'Frete', 'Total']].concat(R.porDia.map(d => [d.dia, d.pedidos, num(d.produtos), num(d.frete), num(d.total)]))
     .concat([[], ['Produto', 'Quantidade (3 canais)']], g.porProduto.map(x => [x.nome, x.qtd]), [[], ['Lançamentos iFood/99', 'Plataforma', 'De', 'Até', 'Valor']], R.plataformas.lancamentos.map(x => ['', x.plataforma, x.de, x.ate, num(x.valor)]));
@@ -324,6 +328,82 @@ function desenharAvisos() {
   $('#av-testar').addEventListener('click', async () => { const b = $('#av-testar'); b.disabled = true; try { if (!(await salvar())) return; const r = await api('avisos_testar', {}); aviso('🧪 ' + r.aviso); } catch (e) { aviso(e.message); } finally { const x = $('#av-testar'); if (x) x.disabled = false; } });
   const rn = $('#av-renovar'); if (rn) rn.addEventListener('click', ev => { ev.preventDefault(); if (confirm('Os celulares atuais deixam de receber avisos até assinarem os novos nomes. Trocar?')) salvar({ renovarCanais: true }); });
   $$('[data-copiar]', v).forEach(b => b.addEventListener('click', () => { try { navigator.clipboard.writeText(b.dataset.copiar); aviso('Copiado'); } catch (e) { aviso('Copie manualmente'); } }));
+}
+
+/* ═════════════ PROMOÇÕES: CUPONS E COMBOS ═════════════ */
+let PR = null, cupomEd = null, comboEd = null, comboItens = [];
+async function carregarPromos() { await comRapidez('promos', 'promos_ler', {}, (d, velho) => { PR = d; if (!velho || (!cupomEd && !comboEd)) desenharPromos(); }, $('#v-promos')); }
+const cupomRot = c => c.tipo === 'percentual' ? c.valor + '% de desconto' : c.tipo === 'valor' ? brl(c.valor) + ' de desconto' : 'Frete grátis';
+function situacaoCupom(c, hoje) { return !c.ativo ? ['desligado', 'mudo'] : c.de && hoje < c.de ? ['começa ' + br(c.de), 'mudo'] : c.ate && hoje > c.ate ? ['expirado', 'mudo'] : c.limiteTotal && c.usos >= c.limiteTotal ? ['esgotado', 'mudo'] : ['valendo', 'ok']; }
+function situacaoCombo(c, hoje) { return !c.ativo ? ['desligado', 'mudo'] : c.de && hoje < c.de ? ['agendado · começa ' + br(c.de), 'mudo'] : c.ate && hoje > c.ate ? ['encerrado', 'mudo'] : ['no cardápio agora', 'ok']; }
+function desenharPromos() {
+  const v = $('#v-promos'), p = PR, hoje = p.hoje, campo = 'width:100%;min-height:44px;font-size:16px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:10px;padding:10px;margin-top:3px';
+  const ce = cupomEd, cb = comboEd, nomeProd = pid => (p.produtos.find(x => x.pid === pid) || { nome: pid }).nome;
+  const lista = p.cupons.length ? '<div class="tabela-rolavel"><table class="tab"><tr><th>Código</th><th>Vale</th><th>Validade</th><th class="n">Mínimo</th><th class="n">Usos</th><th></th></tr>' + p.cupons.map(c => { const st = situacaoCupom(c, hoje); return '<tr><td><b>' + esc(c.codigo) + '</b><div class="mudo">' + esc(c.descricao) + '</div></td><td>' + esc(cupomRot(c)) + '</td><td>' + (c.de || c.ate ? (c.de ? br(c.de) : '…') + ' a ' + (c.ate ? br(c.ate) : '…') : 'sem prazo') + '<div class="' + st[1] + '">' + esc(st[0]) + '</div></td><td class="n">' + (c.minimo ? brl(c.minimo) : '—') + '</td><td class="n">' + c.usos + (c.limiteTotal ? ' / ' + c.limiteTotal : '') + (c.limitePorTelefone ? '<div class="mudo">' + c.limitePorTelefone + ' por cliente</div>' : '') + '</td><td style="white-space:nowrap"><button class="btn peq" data-ced="' + esc(c.codigo) + '" type="button">Editar</button> <button class="btn peq" data-cdel="' + esc(c.codigo) + '" type="button">Excluir</button></td></tr>'; }).join('') + '</table></div>' : '<div class="vazio">Nenhum cupom ainda.</div>';
+  const listaC = p.combos.length ? '<div class="tabela-rolavel"><table class="tab"><tr><th>Combo</th><th>Itens</th><th class="n">Preço fechado</th><th>Período</th><th></th></tr>' + p.combos.map(c => { const st = situacaoCombo(c, hoje); return '<tr><td><b>' + esc(c.nome) + '</b><div class="' + st[1] + '">' + esc(st[0]) + '</div></td><td>' + c.itens.map(i => i.qtd + '× ' + esc(nomeProd(i.pid)) + (i.tam === 180 ? ' 180g' : '') + (i.variant ? ' ' + esc(i.variant) : '')).join('<br>') + '</td><td class="n"><b>' + brl(c.preco) + '</b><div class="mudo">tabela ' + brl(c.precoLista) + '</div></td><td>' + (c.de || c.ate ? (c.de ? br(c.de) : '…') + ' a ' + (c.ate ? br(c.ate) : '…') : 'sem prazo') + '</td><td style="white-space:nowrap"><button class="btn peq" data-bed="' + esc(c.id) + '" type="button">Editar</button> <button class="btn peq" data-bdel="' + esc(c.id) + '" type="button">Excluir</button></td></tr>'; }).join('') + '</table></div>' : '<div class="vazio">Nenhum combo ainda.</div>';
+  const optProd = p.produtos.map(x => '<option value="' + esc(x.pid) + '">' + esc(x.nome) + ' (' + brl(x.preco) + ')</option>').join('');
+  v.innerHTML = '<div class="help"><b>Promoções valem só no cardápio do site</b> (não no iFood/99). Um cupom por pedido. Cupom de % ou R$ vale sobre os itens avulsos (combo já tem preço promocional); cupom de frete grátis vale sempre. Cancelar o pedido devolve o uso do cupom.</div>' +
+    '<div class="sec"><h2>🏷️ Cupons</h2>' + lista +
+    '<div class="ed"><div class="mudo" style="margin-bottom:6px"><b>' + (ce && !ce.novo ? 'Editando o cupom ' + esc(ce.codigo) : 'Novo cupom') + '</b></div>' +
+    '<div class="duas"><label>Código que o cliente digita<input type="text" id="cp-cod" maxlength="20" style="' + campo + ';text-transform:uppercase"' + (ce && !ce.novo ? ' disabled' : '') + ' value="' + esc(ce ? ce.codigo : '') + '" placeholder="NATAL10"></label>' +
+    '<label>Tipo<select id="cp-tipo" style="' + campo + '">' + Object.keys(p.tipos).map(k => '<option value="' + k + '"' + (ce && ce.tipo === k ? ' selected' : '') + '>' + esc(p.tipos[k]) + '</option>').join('') + '</select></label></div>' +
+    '<div class="duas"><label id="cp-valor-w"><span id="cp-valor-rot">Valor</span><input type="number" id="cp-valor" step="0.01" min="0" style="' + campo + '" value="' + (ce ? ce.valor : '') + '"></label>' +
+    '<label>Pedido mínimo em produtos (R$, 0 = sem mínimo)<input type="number" id="cp-min" step="0.01" min="0" style="' + campo + '" value="' + (ce ? ce.minimo : 0) + '"></label></div>' +
+    '<div class="duas"><label>Vale a partir de (opcional)<input type="date" id="cp-de" style="' + campo + '" value="' + esc(ce ? ce.de : '') + '"></label><label>Vale até, inclusive (opcional)<input type="date" id="cp-ate" style="' + campo + '" value="' + esc(ce ? ce.ate : '') + '"></label></div>' +
+    '<div class="duas"><label>Limite total de usos (0 = sem limite)<input type="number" id="cp-lt" min="0" step="1" style="' + campo + '" value="' + (ce ? ce.limiteTotal : 0) + '"></label><label>Usos por cliente/telefone (0 = sem limite)<input type="number" id="cp-lp" min="0" step="1" style="' + campo + '" value="' + (ce ? ce.limitePorTelefone : 1) + '"></label></div>' +
+    '<label>Anotação para você (o cliente não vê)<input type="text" id="cp-desc" maxlength="60" style="' + campo + '" value="' + esc(ce ? ce.descricao : '') + '" placeholder="Ex.: Natal 2026, panfleto do bairro"></label>' +
+    '<label style="display:flex;gap:10px;align-items:center;color:var(--txt);margin-top:10px"><input type="checkbox" id="cp-ativo" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (!ce || ce.ativo ? ' checked' : '') + '> Cupom ligado</label>' +
+    '<div class="acoes"><button class="btn pri" id="cp-salvar" type="button">💾 Salvar cupom</button>' + (ce ? '<button class="btn" id="cp-cancel" type="button">Cancelar edição</button>' : '') + '</div></div></div>' +
+    '<div class="sec"><h2>🎁 Combos temáticos</h2>' + listaC +
+    '<div class="ed"><div class="mudo" style="margin-bottom:6px"><b>' + (cb && cb.id ? 'Editando o combo ' + esc(cb.nome) : 'Novo combo') + '</b> — aparece e some sozinho no cardápio pelas datas.</div>' +
+    '<div class="duas"><label>Nome<input type="text" id="cb-nome" maxlength="40" style="' + campo + '" value="' + esc(cb ? cb.nome : '') + '" placeholder="Combo Feliz Natal"></label><label>Preço fechado (R$)<input type="number" id="cb-preco" step="0.01" min="0" style="' + campo + '" value="' + (cb ? cb.preco : '') + '"></label></div>' +
+    '<label>Descrição curta (aparece no cardápio)<input type="text" id="cb-desc" maxlength="140" style="' + campo + '" value="' + esc(cb ? cb.descricao : '') + '" placeholder="2 lanches + 2 bebidas pra ceia de verdade"></label>' +
+    '<div class="duas"><label>Aparece a partir de<input type="date" id="cb-de" style="' + campo + '" value="' + esc(cb ? cb.de : '') + '"></label><label>Some depois de (inclusive)<input type="date" id="cb-ate" style="' + campo + '" value="' + esc(cb ? cb.ate : '') + '"></label></div>' +
+    '<label>Imagem (nome de um arquivo do site, ex.: natal.webp, ou link https://…) — opcional<input type="text" id="cb-img" maxlength="200" style="' + campo + '" value="' + esc(cb ? cb.imagem : '') + '"></label>' +
+    '<div class="mudo" style="margin:12px 0 4px">Itens do combo (o cliente escolhe só o ponto da carne e, se você deixar, Normal/Zero):</div><div id="cb-itens"></div>' +
+    '<div class="duas" style="align-items:end"><label>Adicionar item<select id="cb-add" style="' + campo + '">' + optProd + '</select></label><div><button class="btn" id="cb-add-ok" type="button">➕ Adicionar</button></div></div>' +
+    '<div class="mudo" id="cb-conta" style="margin-top:6px"></div>' +
+    '<label style="display:flex;gap:10px;align-items:center;color:var(--txt);margin-top:10px"><input type="checkbox" id="cb-ativo" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (!cb || cb.ativo ? ' checked' : '') + '> Combo ligado</label>' +
+    '<div class="acoes"><button class="btn pri" id="cb-salvar" type="button">💾 Salvar combo</button>' + (cb ? '<button class="btn" id="cb-cancel" type="button">Cancelar edição</button>' : '') + '</div></div></div>';
+
+  const tipoMuda = () => { const t = $('#cp-tipo').value; $('#cp-valor-w').style.display = t === 'frete' ? 'none' : ''; $('#cp-valor-rot').textContent = t === 'percentual' ? 'Percentual (1 a 100)' : 'Valor do desconto (R$)'; };
+  $('#cp-tipo').addEventListener('change', tipoMuda); tipoMuda();
+  $$('[data-ced]', v).forEach(b => b.addEventListener('click', () => { cupomEd = Object.assign({}, p.cupons.find(c => c.codigo === b.dataset.ced)); desenharPromos(); $('#cp-cod').scrollIntoView({ block: 'center' }); }));
+  $$('[data-cdel]', v).forEach(b => b.addEventListener('click', async () => { if (!confirm('Excluir o cupom ' + b.dataset.cdel + '? Quem já usou continua no histórico.')) return; try { await api('cupom_excluir', { codigo: b.dataset.cdel }); aviso('Cupom excluído'); cupomEd = null; delete MEM.promos; await carregarPromos(); } catch (e) { aviso(e.message); } }));
+  const cc = $('#cp-cancel'); if (cc) cc.addEventListener('click', () => { cupomEd = null; desenharPromos(); });
+  $('#cp-salvar').addEventListener('click', async () => {
+    const corpo = { codigo: $('#cp-cod').value, tipo: $('#cp-tipo').value, valor: $('#cp-valor').value, minimo: $('#cp-min').value, de: $('#cp-de').value, ate: $('#cp-ate').value, limiteTotal: $('#cp-lt').value, limitePorTelefone: $('#cp-lp').value, descricao: $('#cp-desc').value, ativo: $('#cp-ativo').checked, novo: !(ce && !ce.novo) };
+    const b = $('#cp-salvar'); b.disabled = true;
+    try { const r = await api('cupom_salvar', corpo); aviso('✅ Cupom ' + r.codigo + ' salvo'); cupomEd = null; delete MEM.promos; await carregarPromos(); } catch (e) { aviso(e.message); }
+    b.disabled = false;
+  });
+
+  /* combos */
+  if (cb && cb.itens && !comboItens.length) comboItens = cb.itens.map(i => Object.assign({}, i));
+  const desenharItens = () => {
+    $('#cb-itens').innerHTML = comboItens.length ? comboItens.map((it, i) => { const pr = p.produtos.find(x => x.pid === it.pid) || { nome: it.pid, tipo: '' };
+      return '<div class="ed" style="margin:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:120px">' + esc(pr.nome) + '</b>' +
+        '<label style="margin:0">Qtd <input type="number" min="1" max="6" data-ci="' + i + '" data-k="qtd" value="' + it.qtd + '" style="width:64px;min-height:40px;font-size:16px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:8px;padding:6px"></label>' +
+        (pr.tipo === 'burger' ? '<select data-ci="' + i + '" data-k="tam" style="min-height:40px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:8px;padding:6px"><option value="120"' + (it.tam !== 180 ? ' selected' : '') + '>carne 120 g</option><option value="180"' + (it.tam === 180 ? ' selected' : '') + '>carne 180 g</option></select>'
+          : '<select data-ci="' + i + '" data-k="variant" style="min-height:40px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:8px;padding:6px"><option value=""' + (!it.variant ? ' selected' : '') + '>cliente escolhe Normal/Zero</option><option value="Normal"' + (it.variant === 'Normal' ? ' selected' : '') + '>sempre Normal</option><option value="Zero"' + (it.variant === 'Zero' ? ' selected' : '') + '>sempre Zero</option></select>') +
+        '<button class="btn peq" data-cirm="' + i + '" type="button">Tirar</button></div>'; }).join('') : '<div class="vazio">Adicione os itens do combo.</div>';
+    $$('[data-ci]', v).forEach(el => el.addEventListener('input', () => { const it = comboItens[Number(el.dataset.ci)], k = el.dataset.k; it[k] = k === 'variant' ? el.value : Number(el.value); conta(); }));
+    $$('[data-cirm]', v).forEach(b => b.addEventListener('click', () => { comboItens.splice(Number(b.dataset.cirm), 1); desenharItens(); conta(); }));
+  };
+  const conta = () => { const tab = comboItens.reduce((a, it) => { const pr = p.produtos.find(x => x.pid === it.pid); return a + (pr ? (pr.preco + (it.tam === 180 ? (pr.up180 || 0) : 0)) * (it.qtd || 1) : 0); }, 0), f = Number($('#cb-preco').value) || 0;
+    $('#cb-conta').textContent = comboItens.length ? 'Preço de tabela dos itens: ' + brl(tab) + (f ? ' · cliente paga ' + brl(f) + (tab > f ? ' · desconto de ' + brl(tab - f) + ' (' + Math.round((tab - f) / tab * 100) + '%)' : tab < f ? ' · ATENÇÃO: o combo sai mais caro que os itens avulsos' : '') : '') : ''; };
+  $('#cb-preco').addEventListener('input', conta);
+  $('#cb-add-ok').addEventListener('click', () => { const pid = $('#cb-add').value, pr = p.produtos.find(x => x.pid === pid), ex = comboItens.find(i => i.pid === pid && (pr.tipo === 'burger' ? i.tam !== 180 : !i.variant)); if (ex && ex.qtd < 6) ex.qtd++; else comboItens.push(pr.tipo === 'burger' ? { pid, qtd: 1, tam: 120 } : { pid, qtd: 1, variant: '' }); desenharItens(); conta(); });
+  desenharItens(); conta();
+  $$('[data-bed]', v).forEach(b => b.addEventListener('click', () => { comboEd = Object.assign({}, p.combos.find(c => c.id === b.dataset.bed)); comboItens = []; desenharPromos(); $('#cb-nome').scrollIntoView({ block: 'center' }); }));
+  $$('[data-bdel]', v).forEach(b => b.addEventListener('click', async () => { if (!confirm('Excluir este combo?')) return; try { await api('combo_excluir', { id: b.dataset.bdel }); aviso('Combo excluído'); comboEd = null; comboItens = []; delete MEM.promos; await carregarPromos(); } catch (e) { aviso(e.message); } }));
+  const bc = $('#cb-cancel'); if (bc) bc.addEventListener('click', () => { comboEd = null; comboItens = []; desenharPromos(); });
+  $('#cb-salvar').addEventListener('click', async () => {
+    const corpo = { id: cb && cb.id || '', nome: $('#cb-nome').value, preco: $('#cb-preco').value, descricao: $('#cb-desc').value, de: $('#cb-de').value, ate: $('#cb-ate').value, imagem: $('#cb-img').value, ativo: $('#cb-ativo').checked, itens: comboItens };
+    const b = $('#cb-salvar'); b.disabled = true;
+    try { await api('combo_salvar', corpo); aviso('✅ Combo salvo'); comboEd = null; comboItens = []; delete MEM.promos; await carregarPromos(); } catch (e) { aviso(e.message); }
+    b.disabled = false;
+  });
 }
 
 /* ───────── início ───────── */

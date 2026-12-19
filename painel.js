@@ -165,7 +165,7 @@ Regras: não invente preços, prazos nem promoções; use no máximo 2 emojis; e
 }
 
 /* ─── itens: agrupa unidades idênticas ─── */
-function chaveItem(i) { return JSON.stringify([i.pid, i.tam, i.ponto, i.variant, [...i.add].sort(), [...i.rem].sort(), i.obs, i.completo, i.leite, [...i.toppings].sort()]); }
+function chaveItem(i) { return JSON.stringify([i.pid, i.tam, i.ponto, i.variant, [...i.add].sort(), [...i.rem].sort(), i.obs, i.completo, i.leite, [...i.toppings].sort(), i.combo ? i.combo.id + '#' + i.combo.n : '']); }
 function agruparItens(p) { const m = new Map(); p.itens.forEach(i => { const k = chaveItem(i); if (!m.has(k)) m.set(k, { item: i, qtd: 0 }); m.get(k).qtd++; }); return [...m.values()]; }
 function descItem(i, E) {
   const c = E.catalogo, pr = c.produtos[i.pid];
@@ -173,7 +173,8 @@ function descItem(i, E) {
   if (i.tipo === 'bebida') return `${i.nome} · ${i.variant}`;
   return `${i.nome} · ${i.completo ? 'Completo (' + (i.leite === 'leitePo' ? 'leite em pó' : 'leite condensado') + ')' : 'Puro'}`;
 }
-function resumoItens(p) { const E = App.E; return agruparItens(p).map(g => `${g.qtd}× ${descItem(g.item, E)}`); }
+function resumoItens(p) { const E = App.E; return agruparItens(p).map(g => `${g.qtd}× ${descItem(g.item, E)}${g.item.combo ? ' 🎁' : ''}`); }
+const combosDoPedido = p => [...new Set((p.itens || []).filter(i => i.combo).map(i => i.combo.nome))];
 function nomeAdd(id, E) { return E.catalogo.adicionais[id] ? E.catalogo.adicionais[id].nome : id; }
 
 /* classe do cronômetro de produção (meta em ms) */
