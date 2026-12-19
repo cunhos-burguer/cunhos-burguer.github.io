@@ -870,7 +870,7 @@ function parsearPlanilha(d) {
     pixCidade: str(d.pixCidade, 'INDAIATUBA'),
     freteUrl:     str(d.freteUrl, '').trim(),
     aceitaCartao: bool(d.aceitaCartao, false),
-    mensagemAtiva: Math.max(1, Math.min(4, parseInt(d.mensagemAtiva) || 1)),
+    mensagemAtiva: Math.max(1, Math.min(5, parseInt(d.mensagemAtiva) || 1)),
     mensagens: [
       {
         icone:  str(d.msg1_icone,  '😴'),
@@ -891,6 +891,11 @@ function parsearPlanilha(d) {
         icone:  str(d.msg4_icone,  '✅'),
         titulo: str(d.msg4_titulo, 'POR HOJE FINALIZAMOS'),
         texto:  str(d.msg4_texto,  'Por hoje conseguimos servir nossos clientes com muito carinho e capricho. Voltamos na {dia} com pedidos a partir das 17h e entregas a partir das 19h. Até a próxima! 🍔'),
+      },
+      {
+        icone:  str(d.msg5_icone,  '📢'),
+        titulo: str(d.msg5_titulo, 'AVISO IMPORTANTE'),
+        texto:  str(d.msg5_texto,  'Estamos com um aviso especial hoje. Voltamos em breve! 🍔'),
       },
     ],
   };
@@ -2102,9 +2107,13 @@ function aviso(msg){
    🚀 INICIALIZAÇÃO — carrega a planilha e inicia.
    Sem planilha válida o site NÃO libera pedidos (ver carregarConfigPlanilha).
    ════════════════════════════════════════════ */
+/* Marcadores nos textos da tela de fechado: {dia} = hoje / amanhã / na quinta-feira (calculado sozinho), {abre} e {entrega} = horários do dia */
+function textoMensagem(t){
+  return String(t).replace(/\{dia\}/g, PROXIMO_DIA).replace(/\{abre\}/g, HORA_PEDIDOS).replace(/\{entrega\}/g, HORA_ENTREGAS);
+}
 function mostrarFechado(){
   const msg    = MENSAGEM_ATIVA;
-  const textoF = msg.texto.replace(/\{dia\}/g, PROXIMO_DIA);
+  const textoF = textoMensagem(msg.texto);
   document.getElementById('f-icone').textContent  = msg.icone;
   document.getElementById('f-titulo').textContent = msg.titulo;
   document.getElementById('f-texto').textContent  = textoF;
@@ -2146,7 +2155,7 @@ async function iniciar() {
     if (LOJA_FECHADA && APENAS_ACAI) {
       // Hambúrguer fechado, mas açaí continua disponível
       const msg    = MENSAGEM_ATIVA;
-      const textoF = msg.texto.replace(/\{dia\}/g, PROXIMO_DIA);
+      const textoF = textoMensagem(msg.texto);
       $('aviso-parcial-icone').textContent  = msg.icone;
       $('aviso-parcial-titulo').textContent = msg.titulo;
       $('aviso-parcial-texto').textContent  = textoF;

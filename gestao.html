@@ -49,12 +49,14 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
   <button class="aba" data-aba="plataformas" type="button">🛵 iFood / 99</button>
   <button class="aba" data-aba="fechamento" type="button">🧾 Fechamento do dia</button>
   <button class="aba" data-aba="clientes" type="button">👥 Clientes</button>
+  <button class="aba" data-aba="mensagens" type="button">💬 Mensagens da loja</button>
 </div>
 <div class="conteudo">
   <div id="v-resumo"></div>
   <div id="v-plataformas" hidden></div>
   <div id="v-fechamento" hidden></div>
   <div id="v-clientes" hidden></div>
+  <div id="v-mensagens" hidden></div>
 </div>
 <div class="fundo" id="fundo"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 
@@ -62,7 +64,8 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
 <script src="painel.js"></script>
 <script>
 /* A Gestão busca os dados por ações próprias (relatorio, fechamento, ext_*, clientes_dono): não usa o ciclo de atualização dos painéis. */
-iniciarSessao = function () { App.rodando = true; setStatus(true); trocarAba(aba); };
+iniciarSessao = function () { App.rodando = true; setStatus(true); trocarAba(aba); prefetch(); };
+const sairOriginal = sair; sair = function () { try { localStorage.removeItem('cunhos_g_rel'); } catch (e) { /* ok */ } for (const k in MEM) delete MEM[k]; sairOriginal(); };
 let aba = 'resumo';
 const FUSO = 'America/Sao_Paulo';
 const NOME_DIA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -85,11 +88,28 @@ let periodo = { nome: '7 dias', de: somaDias(hojeIso(), -6), ate: hojeIso() }, a
 /* ───────── abas ───────── */
 function trocarAba(a) {
   aba = a; $$('.aba').forEach(x => x.classList.toggle('on', x.dataset.aba === a));
-  ['resumo', 'plataformas', 'fechamento', 'clientes'].forEach(k => { $('#v-' + k).hidden = k !== a; });
-  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes();
+  ['resumo', 'plataformas', 'fechamento', 'clientes', 'mensagens'].forEach(k => { $('#v-' + k).hidden = k !== a; });
+  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes(); if (a === 'mensagens') carregarMensagens();
 }
 $$('.aba').forEach(b => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
 $('#btn-sair').addEventListener('click', () => { if (confirm('Sair da Gestão?')) sair(); });
+/* ───────── velocidade ─────────
+   Cada tela mostra NA HORA o último resultado que já tinha (se tiver) e atualiza por baixo; as outras abas são pré-carregadas depois do login.
+   Nada se perde: o dado novo sempre substitui o antigo assim que chega (e o servidor só reaproveita um cálculo se nada mudou). */
+const MEM = {};
+try { Object.assign(MEM, JSON.parse(localStorage.getItem('cunhos_g_rel') || '{}')); } catch (e) { /* sem cache salvo */ }
+function guardarRel() { try { const r = {}; Object.keys(MEM).filter(k => k.startsWith('rel|')).sort((a, b) => MEM[b].t - MEM[a].t).slice(0, 6).forEach(k => r[k] = MEM[k]); localStorage.setItem('cunhos_g_rel', JSON.stringify(r)); } catch (e) { /* ok */ } }
+function invalidar() { Object.keys(MEM).forEach(k => { if (/^(rel|fec|cli)/.test(k)) delete MEM[k]; }); }
+async function comRapidez(chave, acao, dados, pintar, el) {
+  const velho = MEM[chave];
+  if (velho) { pintar(velho.data, true); el.insertAdjacentHTML('afterbegin', '<div class="mudo atualizando" style="margin-bottom:6px">⟳ atualizando…</div>'); } else carregando(el);
+  try { const d = await api(acao, dados || {}); MEM[chave] = { t: Date.now(), data: d }; if (chave.startsWith('rel|')) guardarRel(); setStatus(true); pintar(d, false); return d; }
+  catch (e) { const a = $('.atualizando', el); if (a) a.remove(); if (!velho) erroTela(el, e); else aviso('Mostrando os últimos dados salvos (não consegui atualizar).'); }
+}
+function prefetch() {
+  setTimeout(() => { const h = hojeIso(); [['fec|' + h, 'fechamento', { dia: h }], ['cli', 'clientes_dono', {}], ['ext', 'ext_listar', {}], ['msgs', 'msgs_ler', {}]].forEach(([k, a, d]) => {
+    if (!MEM[k]) api(a, d).then(r => { MEM[k] = { t: Date.now(), data: r }; }).catch(() => { /* sem pré-carga: a aba carrega quando abrir */ }); }); }, 800);
+}
 const carregando = el => { el.innerHTML = '<div class="vazio">Carregando…</div>'; };
 const erroTela = (el, e) => { setStatus(false); el.innerHTML = '<div class="vazio">Não foi possível carregar. ' + esc(e.message) + '<br><button class="btn" onclick="trocarAba(aba)">Tentar de novo</button></div>'; };
 
@@ -103,11 +123,7 @@ function baixarCsv(nome, linhas) {
 const num = n => Number(n).toFixed(2).replace('.', ',');
 
 /* ═════════════ RESUMO ═════════════ */
-async function carregarResumo() {
-  const v = $('#v-resumo'); carregando(v);
-  try { R = await api('relatorio', { de: periodo.de, ate: periodo.ate }); setStatus(true); } catch (e) { return erroTela(v, e); }
-  desenharResumo();
-}
+async function carregarResumo() { await comRapidez('rel|' + periodo.de + '|' + periodo.ate, 'relatorio', { de: periodo.de, ate: periodo.ate }, d => { R = d; desenharResumo(); }, $('#v-resumo')); }
 function grupos(porDia) {
   const chave = { dia: d => d, semana: d => inicioSemana(d), quinzena: d => d.slice(0, 7) + (Number(d.slice(8)) <= 15 ? '-1' : '-2'), mes: d => d.slice(0, 7) }[agrupar];
   const mapa = {};
@@ -166,9 +182,7 @@ function exportarResumo() {
 /* ═════════════ iFOOD / 99 ═════════════ */
 let EXT = null, extEditando = null;
 async function carregarPlataformas() {
-  const v = $('#v-plataformas'); carregando(v);
-  try { EXT = await api('ext_listar', {}); setStatus(true); } catch (e) { return erroTela(v, e); }
-  desenharPlataformas();
+  await comRapidez('ext', 'ext_listar', {}, (d, velho) => { EXT = d; const sujo = !velho && ($('#x-valor') && $('#x-valor').value !== '' && !extEditando); if (!sujo) desenharPlataformas(); }, $('#v-plataformas'));
 }
 function desenharPlataformas() {
   const v = $('#v-plataformas'), e = extEditando, hoje = hojeIso();
@@ -192,23 +206,22 @@ function desenharPlataformas() {
     const corpo = { id: e ? e.id : undefined, plataforma: $('#x-plat').value, valor: $('#x-valor').value, de: $('#x-de').value, ate: $('#x-ate').value, itens, obs: $('#x-obs').value };
     if (corpo.valor === '') return aviso('Informe o valor total.');
     const b = $('#x-salvar'); b.disabled = true;
-    try { await api('ext_salvar', corpo); aviso('✅ Lançamento salvo'); extEditando = null; await carregarPlataformas(); } catch (er) { aviso(er.message); b.disabled = false; }
+    try { await api('ext_salvar', corpo); aviso('✅ Lançamento salvo'); extEditando = null; delete MEM.ext; invalidar(); await carregarPlataformas(); } catch (er) { aviso(er.message); b.disabled = false; }
   });
   if ($('#x-cancelar')) $('#x-cancelar').addEventListener('click', () => { extEditando = null; desenharPlataformas(); });
   $$('[data-x]', v).forEach(b => b.addEventListener('click', async () => {
     const x = EXT.lancamentos.find(l => l.id === b.dataset.id); if (!x) return;
     if (b.dataset.x === 'editar') { extEditando = x; desenharPlataformas(); window.scrollTo(0, 0); return; }
     if (!confirm('Excluir este lançamento de ' + brl(x.valor) + '?')) return;
-    try { await api('ext_excluir', { id: x.id }); aviso('Excluído'); await carregarPlataformas(); } catch (er) { aviso(er.message); }
+    try { await api('ext_excluir', { id: x.id }); aviso('Excluído'); delete MEM.ext; invalidar(); await carregarPlataformas(); } catch (er) { aviso(er.message); }
   }));
 }
 
 /* ═════════════ FECHAMENTO DO DIA ═════════════ */
 let FECH = null;
-async function carregarFechamento(dia) {
-  const v = $('#v-fechamento'); carregando(v);
-  try { FECH = await api('fechamento', { dia }); setStatus(true); } catch (e) { return erroTela(v, e); }
-  const f = FECH, t = f.totais, ST = { aguardando: 'Aguardando', em_producao: 'Produção', pronto: 'Pronto', saiu: 'Saiu', entregue: 'Entregue', cancelado: 'Cancelado' };
+async function carregarFechamento(dia) { await comRapidez('fec|' + dia, 'fechamento', { dia }, d => { FECH = d; desenharFechamento(d); }, $('#v-fechamento')); }
+function desenharFechamento(f) {
+  const v = $('#v-fechamento'), t = f.totais, ST = { aguardando: 'Aguardando', em_producao: 'Produção', pronto: 'Pronto', saiu: 'Saiu', entregue: 'Entregue', cancelado: 'Cancelado' };
   v.innerHTML = '<div class="ed"><div class="duas"><label>Dia<input type="date" id="f-dia" value="' + esc(f.dia) + '"></label><div class="acoes" style="align-items:end"><button class="btn" id="f-ver" type="button">Ver</button><button class="btn" id="f-csv" type="button">⬇ CSV</button></div></div></div>' +
     '<div class="help">Use para conferir com o caixa e o extrato do Pix. Os valores abaixo são só de pedidos com pagamento confirmado.</div>' +
     '<div class="cards">' +
@@ -228,11 +241,7 @@ async function carregarFechamento(dia) {
 
 /* ═════════════ CLIENTES (LGPD) ═════════════ */
 let CLI = null, soAceitam = false, filtroTxt = '';
-async function carregarClientes() {
-  const v = $('#v-clientes'); carregando(v);
-  try { CLI = await api('clientes_dono', {}); setStatus(true); } catch (e) { return erroTela(v, e); }
-  desenharClientes();
-}
+async function carregarClientes() { await comRapidez('cli', 'clientes_dono', {}, d => { CLI = d; desenharClientes(); }, $('#v-clientes')); }
 function desenharClientes() {
   const v = $('#v-clientes'), q = filtroTxt.trim().toLowerCase();
   const lista = CLI.clientes.filter(c => (!soAceitam || c.aceitaPromocao) && (!q || (c.nome + ' ' + c.telefone).toLowerCase().includes(q)));
@@ -249,8 +258,44 @@ function desenharClientes() {
   $$('[data-del]', v).forEach(b => b.addEventListener('click', async () => {
     const c = CLI.clientes.find(x => x.telefone === b.dataset.del); if (!c) return;
     if (!confirm('Excluir os dados de ' + c.nome + ' (' + fmtTel(c.telefone) + ')?\nIsso não pode ser desfeito.')) return;
-    try { const r = await api('cliente_excluir', { telefone: c.telefone }); aviso('✅ Removido (' + r.pedidos + ' pedido(s) anonimizado(s))'); await carregarClientes(); } catch (er) { aviso(er.message); }
+    try { const r = await api('cliente_excluir', { telefone: c.telefone }); aviso('✅ Removido (' + r.pedidos + ' pedido(s) anonimizado(s))'); invalidar(); await carregarClientes(); } catch (er) { aviso(er.message); }
   }));
+}
+
+/* ═════════════ MENSAGENS DA LOJA FECHADA ═════════════ */
+let MS = null, msSujo = false;
+const DIAS_NOME = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta'], [6, 'Sábado'], [7, 'Domingo']];
+const PAPEL_MSG = { 1: 'Dia sem funcionamento', 2: 'Véspera ("amanhã voltamos")', 3: 'Dia de funcionamento, antes de abrir', 4: 'Depois de fechar', 5: 'AVISO ESPECIAL (reforma, feriado…)' };
+async function carregarMensagens() {
+  await comRapidez('msgs', 'msgs_ler', {}, (d, velho) => { MS = d; if (!msSujo) desenharMensagens(); }, $('#v-mensagens'));
+}
+function desenharMensagens() {
+  const v = $('#v-mensagens'), m = MS, op = sel => [1, 2, 3, 4].map(n => '<option value="' + n + '"' + (n === sel ? ' selected' : '') + '>' + n + ' — ' + esc((m.msgs[n - 1].titulo || '').slice(0, 34)) + '</option>').join('');
+  const prev = m.msgs.find(x => String(x.n) === String(m.ativa));
+  v.innerHTML = '<div class="help"><b>Mensagens que o cardápio mostra quando a loja está fechada.</b> O sistema escolhe a mensagem sozinho conforme o dia da semana e o horário (regras abaixo). ' +
+    'Nos textos você pode usar: <code>{abre}</code> (hora que abre), <code>{entrega}</code> (hora que começam as entregas) e <code>{dia}</code> (vira "hoje", "amanhã", "na quinta-feira"… sozinho).</div>' +
+    '<div class="card' + (m.avisoAtivo ? ' dest' : '') + '" style="margin-bottom:12px"><div class="rot">Mostrando agora no site</div><div class="val" style="font-size:22px">' + esc(prev ? prev.icone + ' ' + prev.titulo : '—') + '</div>' +
+    '<div class="sub">Mensagem ' + esc(m.ativa || '?') + ' · próxima abertura: ' + esc(m.proximoDia || '—') + ' · loja ' + (m.lojaFechada ? '🔴 fechada' : '🟢 aberta (a mensagem só aparece com a loja fechada)') + '</div></div>' +
+    '<div class="ed" style="border-color:' + (m.avisoAtivo ? 'var(--laranja)' : 'var(--borda)') + '"><label style="display:flex;gap:10px;align-items:center;color:var(--txt);font-size:15px;margin:0"><input type="checkbox" id="ms-aviso" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (m.avisoAtivo ? ' checked' : '') + '> <span><b>Ligar o AVISO ESPECIAL</b> (mensagem 5): fecha a loja agora e mostra o aviso até você desligar.</span></label></div>' +
+    '<div class="sec"><h2>Quando cada mensagem aparece</h2><div class="ed tabela-rolavel"><table class="tab"><tr><th>Dia</th><th>Antes de abrir (ou o dia todo, se não abre)</th><th>Depois de fechar</th></tr>' +
+    DIAS_NOME.map(([d, n]) => '<tr><td><b>' + n + '</b>' + (m.dias.includes(d) ? '' : '<div class="mudo">não abre</div>') + '</td><td><select data-r="' + d + '-0">' + op(m.regras[d][0]) + '</select></td><td><select data-r="' + d + '-1"' + (m.dias.includes(d) ? '' : ' disabled') + '>' + op(m.regras[d][1]) + '</select></td></tr>').join('') +
+    '<tr><td><b>Madrugada</b><div class="mudo">0h às 5h</div></td><td colspan="2"><select data-r="m">' + op(m.regras.m) + '</select></td></tr></table></div></div>' +
+    '<div class="sec"><h2>Textos</h2>' + m.msgs.map(x => '<div class="ed" data-n="' + x.n + '"><div class="mudo" style="margin-bottom:6px"><b>Mensagem ' + x.n + '</b> — ' + esc(PAPEL_MSG[x.n]) + '</div>' +
+      '<div class="duas" style="grid-template-columns:70px 1fr"><label>Ícone<input type="text" data-f="icone" maxlength="8" value="' + esc(x.icone) + '"></label><label>Título<input type="text" data-f="titulo" maxlength="80" value="' + esc(x.titulo) + '"></label></div>' +
+      '<label>Texto<textarea data-f="texto" rows="5" maxlength="900" style="width:100%;font-size:15px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:10px;padding:10px;margin-top:3px;font-family:inherit">' + esc(x.texto) + '</textarea></label></div>').join('') + '</div>' +
+    '<div class="acoes"><button class="btn pri" id="ms-salvar" type="button">💾 Salvar mensagens e regras</button></div>' +
+    '<div class="mudo" style="margin-top:8px">Depois de salvar, o site muda em até 10 minutos (o aviso especial vale na hora).</div>';
+  msSujo = false;
+  v.addEventListener('input', () => { msSujo = true; }, { once: true });
+  $('#ms-salvar').addEventListener('click', async () => {
+    const msgs = $$('[data-n]', v).map(box => { const o = { n: Number(box.dataset.n) }; $$('[data-f]', box).forEach(i => { o[i.dataset.f] = i.value; }); return o; });
+    const regras = { m: Number($('[data-r="m"]', v).value) }; DIAS_NOME.forEach(([d]) => { regras[d] = [Number($('[data-r="' + d + '-0"]', v).value), Number($('[data-r="' + d + '-1"]', v).value)]; });
+    const avisoAtivo = $('#ms-aviso').checked;
+    if (avisoAtivo && !m.avisoAtivo && !confirm('Ligar o aviso especial vai FECHAR a loja agora. Continuar?')) return;
+    const b = $('#ms-salvar'); b.disabled = true;
+    try { const r = await api('msgs_salvar', { msgs, regras, avisoAtivo }); aviso('✅ ' + r.aviso); delete MEM.msgs; msSujo = false; await carregarMensagens(); } catch (e) { aviso(e.message); }
+    b.disabled = false;
+  });
 }
 
 /* ───────── início ───────── */
