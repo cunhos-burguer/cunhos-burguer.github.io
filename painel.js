@@ -75,7 +75,7 @@ function iniciarPainel(onDados) { App.onDados = onDados; if (lerToken()) iniciar
 function iniciarSessao() { if (App.rodando) return; App.rodando = true; ciclo(); }
 async function ciclo() {
   clearTimeout(_ciclo); if (!App.rodando) return;
-  let espera = document.hidden ? 15000 : 4000;
+  let espera = document.hidden ? 6000 : 4000;
   if (!App.pendentes) {
     try {
       const completo = !App.E || Date.now() - App.ultimoCompleto > 60000, antes = App.E ? JSON.stringify([App.E.pedidos, App.E.clientes, App.E.modelos, App.E.config, App.E.tarifaEspecial]) : '';
@@ -119,7 +119,7 @@ function aviso(msg) { let t = $('#toast'); if (!t) { t = document.createElement(
 
 /* som e vibração de pedido novo (o navegador só libera o som depois de um toque) */
 let _audio = null;
-function ativarSom() { _audio = _audio || new (window.AudioContext || window.webkitAudioContext)(); _audio.resume(); beep(); }
+function ativarSom() { _audio = _audio || new (window.AudioContext || window.webkitAudioContext)(); _audio.resume(); beep(); }   // (os painéis usam alertas.js, que substitui este som)
 function beep() {
   if (!_audio) return; const o = _audio.createOscillator(), g = _audio.createGain(); o.connect(g); g.connect(_audio.destination);
   o.frequency.value = 880; g.gain.value = 0.15; o.start(); setTimeout(() => { o.frequency.value = 1175; }, 160); setTimeout(() => o.stop(), 380);

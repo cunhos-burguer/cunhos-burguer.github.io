@@ -50,6 +50,7 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
   <button class="aba" data-aba="fechamento" type="button">🧾 Fechamento do dia</button>
   <button class="aba" data-aba="clientes" type="button">👥 Clientes</button>
   <button class="aba" data-aba="mensagens" type="button">💬 Mensagens da loja</button>
+  <button class="aba" data-aba="avisos" type="button">🔔 Avisos de pedido</button>
 </div>
 <div class="conteudo">
   <div id="v-resumo"></div>
@@ -57,6 +58,7 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
   <div id="v-fechamento" hidden></div>
   <div id="v-clientes" hidden></div>
   <div id="v-mensagens" hidden></div>
+  <div id="v-avisos" hidden></div>
 </div>
 <div class="fundo" id="fundo"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 
@@ -88,8 +90,8 @@ let periodo = { nome: '7 dias', de: somaDias(hojeIso(), -6), ate: hojeIso() }, a
 /* ───────── abas ───────── */
 function trocarAba(a) {
   aba = a; $$('.aba').forEach(x => x.classList.toggle('on', x.dataset.aba === a));
-  ['resumo', 'plataformas', 'fechamento', 'clientes', 'mensagens'].forEach(k => { $('#v-' + k).hidden = k !== a; });
-  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes(); if (a === 'mensagens') carregarMensagens();
+  ['resumo', 'plataformas', 'fechamento', 'clientes', 'mensagens', 'avisos'].forEach(k => { $('#v-' + k).hidden = k !== a; });
+  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes(); if (a === 'mensagens') carregarMensagens(); if (a === 'avisos') carregarAvisos();
 }
 $$('.aba').forEach(b => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
 $('#btn-sair').addEventListener('click', () => { if (confirm('Sair da Gestão?')) sair(); });
@@ -296,6 +298,32 @@ function desenharMensagens() {
     try { const r = await api('msgs_salvar', { msgs, regras, avisoAtivo }); aviso('✅ ' + r.aviso); delete MEM.msgs; msSujo = false; await carregarMensagens(); } catch (e) { aviso(e.message); }
     b.disabled = false;
   });
+}
+
+/* ═════════════ AVISOS DE PEDIDO NOVO (e-mail e celular) ═════════════ */
+let AV = null;
+async function carregarAvisos() { await comRapidez('avisos', 'avisos_ler', {}, d => { AV = d; desenharAvisos(); }, $('#v-avisos')); }
+function desenharAvisos() {
+  const v = $('#v-avisos'), a = AV, campo = 'width:100%;min-height:44px;font-size:16px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:10px;padding:10px;margin-top:3px';
+  const canal = (rot, t) => '<div class="ed" style="margin-top:8px"><div class="mudo">' + rot + '</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><code style="font-size:15px;word-break:break-all">' + esc(t) + '</code><button class="btn peq" type="button" data-copiar="' + esc(t) + '">Copiar</button></div></div>';
+  v.innerHTML = '<div class="help"><b>Como você fica sabendo de pedido novo</b> quando não está olhando a tela: <b>1)</b> e-mail na hora (o aplicativo Gmail do celular avisa com som); <b>2)</b> aviso direto no celular (opcional, grátis). ' +
+    'Com o painel aberto, o alarme toca sozinho (isso não depende de nada daqui).</div>' +
+    '<div class="sec"><h2>📧 E-mail</h2><div class="ed"><label style="display:flex;gap:10px;align-items:center;color:var(--txt);font-size:15px;margin:0 0 10px"><input type="checkbox" id="av-email" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (a.emailAtivo ? ' checked' : '') + '> <span><b>Enviar e-mail a cada pedido novo</b></span></label>' +
+    '<label>E-mail do atendimento<input type="text" id="av-at" style="' + campo + '" placeholder="vários separados por vírgula" value="' + esc(a.usaPadrao ? '' : a.emailAtendimento) + '"></label>' +
+    '<label style="margin-top:8px;display:block">E-mail da produção<input type="text" id="av-pr" style="' + campo + '" placeholder="vários separados por vírgula" value="' + esc(a.usaPadrao ? '' : a.emailProducao) + '"></label>' +
+    '<div class="mudo" style="margin-top:8px">' + (a.usaPadrao ? 'Em branco = vai para <b>' + esc(a.remetente) + '</b> (a conta dona do sistema). ' : '') + 'O e-mail traz os itens, o total, o primeiro nome e o bairro (nunca telefone nem endereço completo). ' +
+    (a.cotaEmail != null ? 'Envios que ainda restam hoje: <b>' + a.cotaEmail + '</b> (o Google permite 100 por dia nesta conta).' : '') + '</div></div></div>' +
+    '<div class="sec"><h2>📱 Aviso direto no celular (opcional)</h2><div class="ed"><label style="display:flex;gap:10px;align-items:center;color:var(--txt);font-size:15px;margin:0 0 6px"><input type="checkbox" id="av-ntfy" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (a.ntfyAtivo ? ' checked' : '') + '> <span><b>Ligar o aviso no celular</b> (atendimento: pedido novo · produção: pedido na cozinha)</span></label>' +
+    '<div class="mudo">Funciona com o celular travado e o painel fechado, com som alto. É grátis e usa o serviço ntfy.sh; só passam o número do pedido, itens e total.</div>' +
+    (a.ntfyAtivo && a.ntfyAtendimento ? '<ol class="mudo" style="margin:10px 0 0 18px;line-height:1.6"><li>No celular, instale o app <b>ntfy</b> (Play Store ou App Store).</li><li>Toque em <b>+</b> e digite o nome do canal abaixo (deixe o servidor padrão).</li><li>Atendimento assina o canal de <b>atendimento</b>; a cozinha assina o de <b>produção</b>.</li><li>Nas configurações do ntfy, deixe a prioridade alta com som.</li></ol>' + canal('Canal do ATENDIMENTO', a.ntfyAtendimento) + canal('Canal da PRODUÇÃO', a.ntfyProducao) +
+      '<div class="mudo" style="margin-top:8px">Quem souber o nome do canal consegue ler os avisos: não divulgue. <a href="#" id="av-renovar" style="color:var(--laranja)">Trocar os nomes dos canais</a></div>' : '<div class="mudo" style="margin-top:6px">Marque, salve, e os nomes dos canais aparecem aqui.</div>') + '</div></div>' +
+    '<div class="acoes"><button class="btn pri" id="av-salvar" type="button">💾 Salvar avisos</button><button class="btn" id="av-testar" type="button">🧪 Enviar aviso de teste</button></div>';
+  const ler = () => ({ emailAtivo: $('#av-email').checked, emailAtendimento: $('#av-at').value, emailProducao: $('#av-pr').value, ntfyAtivo: $('#av-ntfy').checked });
+  const salvar = async extra => { try { const r = await api('avisos_salvar', Object.assign(ler(), extra || {})); aviso('✅ ' + r.aviso); delete MEM.avisos; await carregarAvisos(); return true; } catch (e) { aviso(e.message); return false; } };
+  $('#av-salvar').addEventListener('click', () => salvar());
+  $('#av-testar').addEventListener('click', async () => { const b = $('#av-testar'); b.disabled = true; try { if (!(await salvar())) return; const r = await api('avisos_testar', {}); aviso('🧪 ' + r.aviso); } catch (e) { aviso(e.message); } finally { const x = $('#av-testar'); if (x) x.disabled = false; } });
+  const rn = $('#av-renovar'); if (rn) rn.addEventListener('click', ev => { ev.preventDefault(); if (confirm('Os celulares atuais deixam de receber avisos até assinarem os novos nomes. Trocar?')) salvar({ renovarCanais: true }); });
+  $$('[data-copiar]', v).forEach(b => b.addEventListener('click', () => { try { navigator.clipboard.writeText(b.dataset.copiar); aviso('Copiado'); } catch (e) { aviso('Copie manualmente'); } }));
 }
 
 /* ───────── início ───────── */

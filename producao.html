@@ -78,6 +78,7 @@ body { font-size:16px; }
 </div>
 <script>window.PAPEL_DA_PAGINA = 'producao';</script>
 <script src="painel.js"></script>
+<script src="alertas.js"></script>
 <script>
 let conhecidos = null;
 const PONTOS = ['Ponto −', 'Ao ponto', 'Ponto +'];
@@ -163,12 +164,17 @@ function tick() {
 setInterval(tick, 1000);
 App.redesenhar = () => render();
 $('#pedidos').addEventListener('click', ev => { const b = ev.target.closest('[data-pronto]'); if (!b) return; b.disabled = true; fazerAcao(b.dataset.pronto, 'pronto'); });   // o cartão some na hora; o servidor confirma em seguida
-$('#btn-som').addEventListener('click', () => { ativarSom(); $('#btn-som').textContent = '🔔 Som ativado'; });
 $('#btn-sair').addEventListener('click', () => { if (confirm('Sair deste painel? Na próxima vez será preciso digitar a senha.')) { sair(); conhecidos = null; } });
 iniciarPainel((E, mudou) => {
-  const ids = new Set(E.pedidos.filter(p => p.status === 'em_producao').map(p => p.id));
-  if (conhecidos !== null) { const novos = [...ids].filter(i => !conhecidos.has(i)); if (novos.length) { alertaNovo(); aviso('🔥 Novo pedido na produção'); } }
-  conhecidos = ids; if (mudou) render(); else tick();
+  const prod = E.pedidos.filter(p => p.status === 'em_producao'), ids = new Set(prod.map(p => p.id)), vistos = idsVistos();
+  /* 1ª leitura: avisa dos pedidos que entraram na produção enquanto o painel estava fechado/congelado */
+  const novos = conhecidos === null ? (vistos ? prod.filter(p => !vistos.has(p.id)) : []) : prod.filter(p => !conhecidos.has(p.id));
+  conhecidos = ids; guardarIds(ids);
+  if (novos.length) {
+    const un = p => agruparItens(p).map(g => g.qtd + '× ' + g.item.nome).join(', ');
+    alertaNovo(novos.length > 1 ? novos.length + ' PEDIDOS NOVOS NA PRODUÇÃO' : 'PEDIDO #' + novos[0].numero + ' NA PRODUÇÃO', novos.length > 1 ? novos.map(p => '#' + p.numero).join(' · ') : un(novos[0]));
+  }
+  if (mudou) render(); else tick();
 });
 </script>
 </body>

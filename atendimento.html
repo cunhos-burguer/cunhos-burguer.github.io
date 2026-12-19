@@ -71,6 +71,7 @@ code { background:#000; padding:1px 5px; border-radius:5px; color:#ffb27a; }
 
 <script>window.PAPEL_DA_PAGINA = 'atendimento';</script>
 <script src="painel.js"></script>
+<script src="alertas.js"></script>
 <script>
 let aba = 'pedidos', conhecidos = null, destacar = new Set(), abertos = new Set();
 const ROTULO = { aguardando: 'Aguardando comprovante', em_producao: 'Em produção', pronto: 'Pronto', saiu: 'Saiu para entrega', entregue: 'Entregue', cancelado: 'Cancelado' };
@@ -334,12 +335,16 @@ async function renderHorario() {
     b.disabled = false;
   });
 }
-$('#btn-som').addEventListener('click', () => { ativarSom(); $('#btn-som').textContent = '🔔 Som ativado'; });
 function detectarNovos(E) {
-  const ids = new Set(E.pedidos.map(p => p.id));
-  if (conhecidos === null) { conhecidos = ids; return; }
-  const novos = E.pedidos.filter(p => !conhecidos.has(p.id) && p.status === 'aguardando'); conhecidos = ids;
-  if (novos.length) { novos.forEach(p => destacar.add(p.id)); setTimeout(() => { novos.forEach(p => destacar.delete(p.id)); }, 6000); alertaNovo(); aviso(`🔔 Novo pedido #${novos[0].numero} de ${primeiroNome(novos[0].cliente.nome)}`); }
+  const ids = new Set(E.pedidos.map(p => p.id)), vistos = idsVistos();
+  /* 1ª leitura: avisa dos pedidos que chegaram enquanto o painel estava fechado/congelado (que este aparelho ainda não tinha visto) */
+  const novos = conhecidos === null ? (vistos ? E.pedidos.filter(p => p.status === 'aguardando' && !vistos.has(p.id)) : []) : E.pedidos.filter(p => !conhecidos.has(p.id) && p.status === 'aguardando');
+  conhecidos = ids; guardarIds(ids);
+  if (novos.length) {
+    novos.forEach(p => destacar.add(p.id)); setTimeout(() => { novos.forEach(p => destacar.delete(p.id)); }, 6000);
+    const n = novos[novos.length - 1];
+    alertaNovo(novos.length > 1 ? novos.length + ' PEDIDOS NOVOS' : 'NOVO PEDIDO #' + n.numero, novos.length > 1 ? novos.map(p => '#' + p.numero).join(' · ') : primeiroNome(n.cliente.nome) + ' · ' + brl(n.total));
+  }
 }
 $('#btn-sair').addEventListener('click', () => { if (confirm('Sair deste painel? Na próxima vez será preciso digitar a senha.')) { sair(); conhecidos = null; } });
 iniciarPainel((E, mudou) => { detectarNovos(E); if (mudou) { renderPedidos(); if (aba === 'clientes') renderClientes(); } else tick(); });
