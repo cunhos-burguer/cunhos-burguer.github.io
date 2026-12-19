@@ -35,6 +35,7 @@ summary { cursor:pointer; color:var(--mudo); font-size:13px; padding:4px 0; }
 .tab th { color:var(--mudo); font-size:12px; text-transform:uppercase; letter-spacing:.6px; }
 .ed { border:1px solid var(--borda); border-radius:12px; padding:10px; margin-bottom:10px; background:var(--card); }
 .ed .duas { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.tres { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
 .help { background:#1b1b1b; border:1px dashed var(--borda); border-radius:12px; padding:10px; font-size:13px; color:var(--mudo); margin-bottom:12px; }
 code { background:#000; padding:1px 5px; border-radius:5px; color:#ffb27a; }
 .antigo { background:rgba(255,107,0,.10); border:1px dashed var(--laranja); border-radius:12px; padding:9px 11px; margin:6px 0; font-size:14px; display:flex; flex-direction:column; gap:8px; }
@@ -309,19 +310,27 @@ async function renderHorario() {
   v.innerHTML = '<div class="sec"><h2>⏰ Horário da loja</h2>' +
     '<div class="help">A loja <b>abre e fecha sozinha</b> nos dias e horários abaixo (a automação confere a cada 10 minutos, então pode atrasar até 10 min). ' +
     'Para abrir ou fechar na hora, mude o estado da loja pela planilha: essa decisão vale até a meia-noite. Para fechar à meia-noite use <b>23:59</b>.</div>' +
-    '<div class="ed"><div class="duas">' +
+    '<div class="ed"><div class="tres">' +
     '<label>Abre às<input type="time" id="h-abre" value="' + esc(h.abre) + '" style="' + campo + '"></label>' +
+    '<label>Entregas a partir das<input type="time" id="h-entrega" value="' + esc(h.entrega) + '" style="' + campo + '"></label>' +
     '<label>Fecha às<input type="time" id="h-fecha" value="' + (h.fecha === '24:00' ? '23:59' : esc(h.fecha)) + '" style="' + campo + '"></label></div>' +
     '<div class="mudo" style="margin:10px 0 4px">Dias em que funciona:</div>' +
     '<div class="filtros">' + DIAS_SEM.map(dia).join('') + '</div>' +
     '<div class="acoes"><button class="btn pri" id="h-salvar" type="button">💾 Salvar horário</button></div>' +
     '<div class="mudo" style="margin-top:8px">Agora: loja ' + (h.lojaFechada ? '🔴 fechada' : '🟢 aberta') + (h.modoManual ? ' · modo manual LIGADO (automação pausada)' : '') + '.</div></div></div>';
   $$('.h-dia', v).forEach(c => c.addEventListener('change', () => c.parentElement.classList.toggle('on', c.checked)));
+  /* enquanto você não mexer em "Entregas a partir das", ela acompanha a abertura (+30 min) */
+  let entregaManual = false;
+  $('#h-entrega').addEventListener('input', () => { entregaManual = true; });
+  $('#h-abre').addEventListener('input', () => {
+    if (entregaManual) return; const m = $('#h-abre').value.match(/^(\d{2}):(\d{2})$/); if (!m) return;
+    const t = Math.min(Number(m[1]) * 60 + Number(m[2]) + 30, 1439); $('#h-entrega').value = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+  });
   $('#h-salvar').addEventListener('click', async () => {
     const dias = $$('.h-dia', v).filter(c => c.checked).map(c => Number(c.value)); if (!dias.length) return aviso('Escolha ao menos um dia.');
     let fecha = $('#h-fecha').value; if (fecha === '23:59') fecha = '24:00';
     const b = $('#h-salvar'); b.disabled = true;
-    try { const r = await api('horario_salvar', { abre: $('#h-abre').value, fecha, dias }); aviso('✅ ' + r.aviso); } catch (e) { aviso(e.message); }
+    try { const r = await api('horario_salvar', { abre: $('#h-abre').value, entrega: $('#h-entrega').value, fecha, dias }); aviso('✅ ' + r.aviso); } catch (e) { aviso(e.message); }
     b.disabled = false;
   });
 }

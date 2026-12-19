@@ -810,7 +810,7 @@ function parsearPlanilha(d) {
   const str     = (v, def) => (v !== null && v !== undefined) ? String(v) : def;
   return {
     lojaFechada:      bool(d.lojaFechada, false),
-    apenasAcai:       bool(d.apenasAcai, false),
+    apenasAcai:       false,   // desligado: loja fechada = tudo fechado (a chave apenasAcai da planilha é ignorada)
     proximoDia:       str(d.proximoDia, 'Amanhã'),
     horaPedidos:      str(d.horaPedidos, '18h'),
     horaEntregas:     str(d.horaEntregas, '19h'),
