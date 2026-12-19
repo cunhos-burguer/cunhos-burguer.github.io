@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="icone-192.png">
 <link rel="stylesheet" href="painel.css">
 <style>
+.faixa-ins { background:#b3261e; color:#fff; padding:10px 14px; font-weight:700; cursor:pointer; font-size:14px; line-height:1.35; }
 .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:8px 0 16px; }
 .card { background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:12px; }
 .card .rot { color:var(--mudo); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
@@ -50,15 +51,18 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
   <button class="aba" data-aba="plataformas" type="button">🛵 iFood / 99</button>
   <button class="aba" data-aba="fechamento" type="button">🧾 Fechamento do dia</button>
   <button class="aba" data-aba="clientes" type="button">👥 Clientes</button>
+  <button class="aba" data-aba="insumos" type="button">📦 Insumos</button>
   <button class="aba" data-aba="promos" type="button">🏷️ Promoções</button>
   <button class="aba" data-aba="mensagens" type="button">💬 Mensagens da loja</button>
   <button class="aba" data-aba="avisos" type="button">🔔 Avisos de pedido</button>
 </div>
+<div id="faixa-ins" class="faixa-ins" hidden role="button" tabindex="0"></div>
 <div class="conteudo">
   <div id="v-resumo"></div>
   <div id="v-plataformas" hidden></div>
   <div id="v-fechamento" hidden></div>
   <div id="v-clientes" hidden></div>
+  <div id="v-insumos" hidden></div>
   <div id="v-promos" hidden></div>
   <div id="v-mensagens" hidden></div>
   <div id="v-avisos" hidden></div>
@@ -69,7 +73,7 @@ details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-si
 <script src="painel.js"></script>
 <script>
 /* A Gestão busca os dados por ações próprias (relatorio, fechamento, ext_*, clientes_dono): não usa o ciclo de atualização dos painéis. */
-iniciarSessao = function () { App.rodando = true; setStatus(true); trocarAba(aba); prefetch(); };
+iniciarSessao = function () { App.rodando = true; setStatus(true); trocarAba(aba); prefetch(); atualizarFaixaIns(); };
 const sairOriginal = sair; sair = function () { try { localStorage.removeItem('cunhos_g_rel'); } catch (e) { /* ok */ } for (const k in MEM) delete MEM[k]; sairOriginal(); };
 let aba = 'resumo';
 const FUSO = 'America/Sao_Paulo';
@@ -93,10 +97,12 @@ let periodo = { nome: '7 dias', de: somaDias(hojeIso(), -6), ate: hojeIso() }, a
 /* ───────── abas ───────── */
 function trocarAba(a) {
   aba = a; $$('.aba').forEach(x => x.classList.toggle('on', x.dataset.aba === a));
-  ['resumo', 'plataformas', 'fechamento', 'clientes', 'promos', 'mensagens', 'avisos'].forEach(k => { $('#v-' + k).hidden = k !== a; });
-  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes(); if (a === 'promos') carregarPromos(); if (a === 'mensagens') carregarMensagens(); if (a === 'avisos') carregarAvisos();
+  ['resumo', 'plataformas', 'fechamento', 'clientes', 'insumos', 'promos', 'mensagens', 'avisos'].forEach(k => { $('#v-' + k).hidden = k !== a; });
+  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes(); if (a === 'insumos') carregarInsumos(); if (a === 'promos') carregarPromos(); if (a === 'mensagens') carregarMensagens(); if (a === 'avisos') carregarAvisos();
 }
 $$('.aba').forEach(b => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
+$('#faixa-ins').addEventListener('click', () => trocarAba('insumos'));
+setInterval(() => { if (lerToken()) atualizarFaixaIns(); }, 5 * 60000);
 $('#btn-sair').addEventListener('click', () => { if (confirm('Sair da Gestão?')) sair(); });
 /* ───────── velocidade ─────────
    Cada tela mostra NA HORA o último resultado que já tinha (se tiver) e atualiza por baixo; as outras abas são pré-carregadas depois do login.
@@ -315,6 +321,7 @@ function desenharAvisos() {
     '<div class="sec"><h2>📧 E-mail</h2><div class="ed"><label style="display:flex;gap:10px;align-items:center;color:var(--txt);font-size:15px;margin:0 0 10px"><input type="checkbox" id="av-email" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (a.emailAtivo ? ' checked' : '') + '> <span><b>Enviar e-mail a cada pedido novo</b></span></label>' +
     '<label>E-mail do atendimento<input type="text" id="av-at" style="' + campo + '" placeholder="vários separados por vírgula" value="' + esc(a.usaPadrao ? '' : a.emailAtendimento) + '"></label>' +
     '<label style="margin-top:8px;display:block">E-mail da produção<input type="text" id="av-pr" style="' + campo + '" placeholder="vários separados por vírgula" value="' + esc(a.usaPadrao ? '' : a.emailProducao) + '"></label>' +
+    '<label style="margin-top:8px;display:block">E-mail do dono (resumo de segunda-feira às 8h: insumos e faturamento)<input type="text" id="av-dn" style="' + campo + '" placeholder="vários separados por vírgula" value="' + esc(a.usaPadraoDono ? '' : a.emailDono) + '"></label>' +
     '<div class="mudo" style="margin-top:8px">' + (a.usaPadrao ? 'Em branco = vai para <b>' + esc(a.remetente) + '</b> (a conta dona do sistema). ' : '') + 'O e-mail traz os itens, o total, o primeiro nome e o bairro (nunca telefone nem endereço completo). ' +
     (a.cotaEmail != null ? 'Envios que ainda restam hoje: <b>' + a.cotaEmail + '</b> (o Google permite 100 por dia nesta conta).' : '') + '</div></div></div>' +
     '<div class="sec"><h2>📱 Aviso direto no celular (opcional)</h2><div class="ed"><label style="display:flex;gap:10px;align-items:center;color:var(--txt);font-size:15px;margin:0 0 6px"><input type="checkbox" id="av-ntfy" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (a.ntfyAtivo ? ' checked' : '') + '> <span><b>Ligar o aviso no celular</b> (atendimento: pedido novo · produção: pedido na cozinha)</span></label>' +
@@ -322,7 +329,7 @@ function desenharAvisos() {
     (a.ntfyAtivo && a.ntfyAtendimento ? '<ol class="mudo" style="margin:10px 0 0 18px;line-height:1.6"><li>No celular, instale o app <b>ntfy</b> (Play Store ou App Store).</li><li>Toque em <b>+</b> e digite o nome do canal abaixo (deixe o servidor padrão).</li><li>Atendimento assina o canal de <b>atendimento</b>; a cozinha assina o de <b>produção</b>.</li><li>Nas configurações do ntfy, deixe a prioridade alta com som.</li></ol>' + canal('Canal do ATENDIMENTO', a.ntfyAtendimento) + canal('Canal da PRODUÇÃO', a.ntfyProducao) +
       '<div class="mudo" style="margin-top:8px">Quem souber o nome do canal consegue ler os avisos: não divulgue. <a href="#" id="av-renovar" style="color:var(--laranja)">Trocar os nomes dos canais</a></div>' : '<div class="mudo" style="margin-top:6px">Marque, salve, e os nomes dos canais aparecem aqui.</div>') + '</div></div>' +
     '<div class="acoes"><button class="btn pri" id="av-salvar" type="button">💾 Salvar avisos</button><button class="btn" id="av-testar" type="button">🧪 Enviar aviso de teste</button></div>';
-  const ler = () => ({ emailAtivo: $('#av-email').checked, emailAtendimento: $('#av-at').value, emailProducao: $('#av-pr').value, ntfyAtivo: $('#av-ntfy').checked });
+  const ler = () => ({ emailAtivo: $('#av-email').checked, emailAtendimento: $('#av-at').value, emailProducao: $('#av-pr').value, emailDono: $('#av-dn').value, ntfyAtivo: $('#av-ntfy').checked });
   const salvar = async extra => { try { const r = await api('avisos_salvar', Object.assign(ler(), extra || {})); aviso('✅ ' + r.aviso); delete MEM.avisos; await carregarAvisos(); return true; } catch (e) { aviso(e.message); return false; } };
   $('#av-salvar').addEventListener('click', () => salvar());
   $('#av-testar').addEventListener('click', async () => { const b = $('#av-testar'); b.disabled = true; try { if (!(await salvar())) return; const r = await api('avisos_testar', {}); aviso('🧪 ' + r.aviso); } catch (e) { aviso(e.message); } finally { const x = $('#av-testar'); if (x) x.disabled = false; } });
@@ -404,6 +411,105 @@ function desenharPromos() {
     try { await api('combo_salvar', corpo); aviso('✅ Combo salvo'); comboEd = null; comboItens = []; delete MEM.promos; await carregarPromos(); } catch (e) { aviso(e.message); }
     b.disabled = false;
   });
+}
+
+/* ═════════════ INSUMOS (Etapa 4) ═════════════ */
+let INS = null, insEd = null, fichaSel = '', fichaLin = null, contRasc = {}, ultimaContagemMsg = null;
+const qf = n => n == null ? '—' : String(Math.round(Number(n) * 10) / 10).replace('.', ',');
+const quandoBr = ms => ms ? new Date(ms).toLocaleString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+const emAlertaIns = x => x.ativo && (x.status === 'baixo' || x.status === 'zerado');
+function faixaIns(lista) {
+  const f = $('#faixa-ins'); if (!f) return;
+  const l = (lista || []).filter(x => x.status === 'baixo' || x.status === 'zerado');
+  f.hidden = !l.length; if (l.length) f.textContent = '⚠️ Insumos para comprar: ' + l.map(x => x.nome + (x.status === 'zerado' ? ' (acabou)' : ' (≈ ' + qf(x.diasRestantes) + ' dias)')).join(' · ') + ' — toque para ver';
+}
+async function atualizarFaixaIns() { try { const r = await api('ins_alerta', {}); faixaIns(r.alertas); } catch (e) { /* a faixa só aparece quando a leitura funciona */ } }
+async function carregarInsumos() {
+  await comRapidez('ins', 'ins_ler', {}, (d, velho) => { INS = d; faixaIns(d.insumos.filter(emAlertaIns)); if (!velho || !insEd) desenharInsumos(); }, $('#v-insumos'));
+}
+function statusIns(x) {
+  if (!x.ativo) return '<span class="mudo">arquivado</span>';
+  if (x.status === 'zerado') return '<b style="color:#ff6b6b">ACABOU</b>';
+  if (x.status === 'sem_base') return '<span class="mudo">faça a 1ª contagem</span>';
+  if (x.status === 'baixo') return '<b style="color:#ff6b6b">⚠ ≈ ' + qf(x.diasRestantes) + ' dias</b>';
+  return x.diasRestantes == null ? '<span class="mudo">sem consumo ainda</span>' : '<span class="ok">≈ ' + qf(x.diasRestantes) + ' dias</span>';
+}
+function desenharInsumos() {
+  const v = $('#v-insumos'), d = INS, campo = 'width:100%;min-height:44px;font-size:16px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:10px;padding:10px;margin-top:3px';
+  if (d.vazio) {
+    v.innerHTML = '<div class="help"><b>Insumos</b> controla o estoque dos ingredientes: o sistema desconta sozinho a cada pedido pago (pela ficha técnica) e avisa quando está acabando.</div>' +
+      '<div class="ed"><div><b>Começar com os 5 principais:</b> pão, blend de carne, queijo prato, cheddar e bacon, já com a ficha técnica dos lanches montada a partir do cardápio (1 pão, 1 ou 2 carnes, as fatias de queijo e as porções de cheddar de cada lanche). Você confere e ajusta as quantidades depois.</div>' +
+      '<div class="acoes"><button class="btn pri" id="in-semear" type="button">📦 Criar insumos e ficha técnica</button></div></div>';
+    $('#in-semear').addEventListener('click', async () => { const b = $('#in-semear'); b.disabled = true; try { await api('ins_semear', {}); aviso('✅ Insumos criados'); delete MEM.ins; await carregarInsumos(); } catch (e) { aviso(e.message); b.disabled = false; } });
+    return;
+  }
+  const ins = d.insumos, ativos = ins.filter(x => x.ativo), nomeIns = id => { const x = ins.find(i => i.id === id); return x ? x.nome + ' (' + x.unidade + ')' : id; };
+  const ed = insEd, optIns = ativos.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nome) + ' (' + esc(x.unidade) + ')</option>').join('');
+  const semFicha = !d.ficha.length;
+  const tabela = '<div class="tabela-rolavel"><table class="tab"><tr><th>Insumo</th><th class="n">Estoque</th><th class="n">Gasto por dia</th><th>Dura</th><th class="n">Mínimo</th><th></th></tr>' + ins.map(x =>
+    '<tr' + (emAlertaIns(x) ? ' style="background:rgba(179,38,30,.18)"' : '') + '><td><b>' + esc(x.nome) + '</b><div class="mudo">' + esc(x.unidade) + (x.ultimaContagem ? ' · contado ' + esc(quandoBr(x.ultimaContagem)) : '') + '</div></td><td class="n">' + (x.status === 'sem_base' ? '—' : '<b>' + qf(x.estoque) + '</b>') + '</td><td class="n">' + (x.mediaDia ? qf(x.mediaDia) : '—') + (x.perdas28 ? '<div class="mudo">inclui ' + qf(x.perdas28) + ' de perda</div>' : '') + '</td><td>' + statusIns(x) + '</td><td class="n">' + qf(x.coberturaDias) + ' dias</td>' +
+    '<td style="white-space:nowrap"><button class="btn peq" data-incompra="' + esc(x.id) + '" type="button">+ Compra</button> <button class="btn peq" data-inedit="' + esc(x.id) + '" type="button">Editar</button></td></tr>').join('') + '</table></div>';
+  const campoCont = ativos.map(x => '<label style="margin:0">' + esc(x.nome) + ' <span class="mudo">(' + esc(x.unidade) + (x.status === 'sem_base' ? '' : ' · sistema diz ' + qf(x.estoque)) + ')</span><input type="number" step="any" min="0" inputmode="decimal" data-cont="' + esc(x.id) + '" style="' + campo + '" value="' + esc(contRasc[x.id] == null ? '' : contRasc[x.id]) + '"></label>').join('');
+  const atrasada = !d.ultimaContagemGeral || Date.now() - d.ultimaContagemGeral > 8 * 86400000;
+  const rec = d.recentes.length ? '<table class="tab"><tr><th>Quando</th><th>Insumo</th><th>O quê</th><th></th></tr>' + d.recentes.map(m => '<tr><td>' + esc(quandoBr(m.quando)) + '</td><td>' + esc(m.insumo) + '</td><td>' + (m.tipo === 'compra' ? 'compra +' + qf(m.qtd) + (m.custo != null ? ' · ' + brl(m.custo) : '') : m.tipo === 'contagem' ? 'contou ' + qf(m.qtd) + (m.dif != null ? ' (' + (m.dif > 0 ? '+' : '') + qf(m.dif) + ')' : '') : esc(m.tipo)) + '</td><td>' + (m.tipo === 'compra' || m.tipo === 'contagem' ? '<button class="btn peq" data-inundo="' + esc(m.id) + '" type="button">Desfazer</button>' : '') + '</td></tr>').join('') + '</table>' : '<div class="vazio">Nada registrado ainda.</div>';
+  v.innerHTML = '<div class="help"><b>Como funciona:</b> estoque = <b>última contagem</b> + <b>compras</b> − o que os pedidos pagos gastaram (pela ficha técnica) depois da contagem. Os pedidos do iFood/99 que você lança na aba "iFood / 99" também descontam. ' +
+      '<b>Dura</b> = estoque ÷ gasto médio por dia dos últimos 28 dias. Fica vermelho quando dura menos que o <b>mínimo</b> (padrão 7 dias). Toda segunda, às 8h, você recebe um e-mail com o que comprar.</div>' +
+    (semFicha ? '<div class="help" style="border-color:#b3261e"><b>Ficha técnica vazia:</b> sem ela os pedidos não descontam nada. Monte abaixo.</div>' : '') +
+    '<div class="sec"><h2>📦 Estoque</h2>' + tabela + '</div>' +
+    '<div class="sec"><h2>🧮 Contagem semanal' + (atrasada ? ' <span style="color:#ff6b6b;font-size:14px">— faça hoje</span>' : '') + '</h2><div class="ed"><div class="mudo" style="margin-bottom:8px">Domingo à noite, conte o que tem e digite. O sistema corrige o estoque e mostra a diferença: se faltou algo, a perda entra na média de gasto (assim os dias restantes ficam mais realistas). Pode deixar em branco o que não contou.</div>' +
+    '<div class="tres">' + campoCont + '</div><label style="display:block;margin-top:8px">Observação (opcional)<input type="text" id="in-cont-obs" maxlength="80" style="' + campo + '"></label><div class="acoes"><button class="btn pri" id="in-cont-ok" type="button">💾 Salvar contagem</button></div><div id="in-cont-res"></div></div></div>' +
+    '<div class="sec"><h2>🛒 Registrar compra</h2><div class="ed"><div class="duas"><label>Insumo<select id="in-c-ins" style="' + campo + '">' + optIns + '</select></label><label>Quantidade comprada<input type="number" step="any" min="0" inputmode="decimal" id="in-c-qtd" style="' + campo + '"></label></div>' +
+    '<div class="duas"><label>Quanto pagou (R$, opcional)<input type="number" step="0.01" min="0" inputmode="decimal" id="in-c-custo" style="' + campo + '"></label><label>Data (vazio = agora)<input type="date" id="in-c-dia" style="' + campo + '"></label></div>' +
+    '<label>Observação (opcional)<input type="text" id="in-c-obs" maxlength="80" style="' + campo + '" placeholder="Ex.: Atacadão"></label><div class="acoes"><button class="btn pri" id="in-c-ok" type="button">➕ Somar ao estoque</button></div></div></div>' +
+    '<div class="sec"><h2>📋 Ficha técnica (quanto cada produto gasta)</h2><div class="ed"><div class="mudo" style="margin-bottom:8px">Quantidade de cada insumo em <b>1 unidade</b> do produto. A coluna "180 g" é para o lanche com carne de 180 g (vazio = igual). A ficha inicial veio do cardápio — <b>confira</b>, principalmente a porção de bacon.</div>' +
+    '<label>Produto<select id="in-f-chave" style="' + campo + '"></select></label><div id="in-f-linhas"></div>' +
+    '<div class="duas" style="align-items:end"><label>Adicionar insumo<select id="in-f-add" style="' + campo + '">' + optIns + '</select></label><div><button class="btn" id="in-f-addok" type="button">➕ Adicionar linha</button></div></div>' +
+    '<div class="acoes"><button class="btn pri" id="in-f-ok" type="button">💾 Salvar ficha deste produto</button></div></div></div>' +
+    '<div class="sec"><h2>' + (ed && ed.id ? '✏️ Editar insumo' : '➕ Novo insumo') + '</h2><div class="ed"><div class="duas"><label>Nome<input type="text" id="in-e-nome" maxlength="40" style="' + campo + '" value="' + esc(ed ? ed.nome : '') + '" placeholder="Ex.: Maionese"></label><label>Unidade<input type="text" id="in-e-un" maxlength="12" style="' + campo + '" value="' + esc(ed ? ed.unidade : '') + '" placeholder="g, kg, un, fatia…"></label></div>' +
+    '<label>Cobertura mínima em dias (aviso quando durar menos)<input type="number" min="1" max="90" id="in-e-cob" style="' + campo + '" value="' + (ed ? ed.coberturaDias : 7) + '"></label>' +
+    (ed && ed.id ? '<label style="display:flex;gap:10px;align-items:center;color:var(--txt);margin-top:10px"><input type="checkbox" id="in-e-ativo" style="width:22px;height:22px;flex:none;min-height:0;margin:0"' + (ed.ativo ? ' checked' : '') + '> Insumo em uso (desmarque para arquivar)</label>' : '') +
+    '<div class="acoes"><button class="btn pri" id="in-e-ok" type="button">💾 Salvar insumo</button>' + (ed ? '<button class="btn" id="in-e-cancel" type="button">Cancelar</button>' : '') + '</div></div></div>' +
+    '<div class="sec"><h2>🕘 Últimos registros</h2>' + rec + '</div>';
+
+  const refresh = async (msg) => { delete MEM.ins; insEd = null; contRasc = {}; await carregarInsumos(); if (msg) aviso(msg); };
+  /* contagem */
+  $$('[data-cont]', v).forEach(el => el.addEventListener('input', () => { contRasc[el.dataset.cont] = el.value; }));
+  $('#in-cont-ok').addEventListener('click', async () => {
+    const itens = $$('[data-cont]', v).filter(el => el.value !== '').map(el => ({ insumoId: el.dataset.cont, qtd: el.value })); if (!itens.length) { aviso('Digite a quantidade de pelo menos um insumo.'); return; }
+    const b = $('#in-cont-ok'); b.disabled = true;
+    try { const r = await api('ins_contagem', { itens, obs: $('#in-cont-obs').value }); delete MEM.ins; contRasc = {}; INS = r; faixaIns(r.insumos.filter(emAlertaIns)); desenharInsumos();
+      const dif = r.diferencas.filter(x => x.dif !== null && x.dif !== 0); $('#in-cont-res').innerHTML = '<div class="ok" style="margin-top:8px">✅ Contagem salva (' + r.diferencas.length + ' insumo(s)).</div>' + (dif.length ? '<div class="mudo" style="margin-top:4px">Diferenças contra o que o sistema esperava: ' + dif.map(x => esc(x.insumo) + ' ' + (x.dif > 0 ? '+' : '') + qf(x.dif) + ' ' + esc(x.unidade)).join(' · ') + '</div>' : ''); }
+    catch (e) { aviso(e.message); b.disabled = false; }
+  });
+  /* compra */
+  $$('[data-incompra]', v).forEach(b => b.addEventListener('click', () => { $('#in-c-ins').value = b.dataset.incompra; $('#in-c-qtd').scrollIntoView({ block: 'center' }); $('#in-c-qtd').focus(); }));
+  $('#in-c-ok').addEventListener('click', async () => { const b = $('#in-c-ok'); b.disabled = true;
+    try { await api('ins_compra', { insumoId: $('#in-c-ins').value, qtd: $('#in-c-qtd').value, custo: $('#in-c-custo').value, dia: $('#in-c-dia').value, obs: $('#in-c-obs').value }); await refresh('✅ Compra registrada'); } catch (e) { aviso(e.message); b.disabled = false; } });
+  /* cadastro */
+  $$('[data-inedit]', v).forEach(b => b.addEventListener('click', () => { insEd = Object.assign({}, ins.find(x => x.id === b.dataset.inedit)); desenharInsumos(); $('#in-e-nome').scrollIntoView({ block: 'center' }); }));
+  const ce = $('#in-e-cancel'); if (ce) ce.addEventListener('click', () => { insEd = null; desenharInsumos(); });
+  $('#in-e-ok').addEventListener('click', async () => { const b = $('#in-e-ok'); b.disabled = true; const at = $('#in-e-ativo');
+    try { await api('ins_salvar', { id: ed && ed.id || '', nome: $('#in-e-nome').value, unidade: $('#in-e-un').value, coberturaDias: $('#in-e-cob').value, ativo: at ? at.checked : true }); await refresh('✅ Insumo salvo'); } catch (e) { aviso(e.message); b.disabled = false; } });
+  $$('[data-inundo]', v).forEach(b => b.addEventListener('click', async () => { if (!confirm('Desfazer este registro? O estoque é recalculado.')) return; try { await api('ins_mov_excluir', { id: b.dataset.inundo }); await refresh('Registro desfeito'); } catch (e) { aviso(e.message); } }));
+  /* ficha técnica */
+  const sel = $('#in-f-chave'); sel.innerHTML = d.chaves.map(k => '<option value="' + esc(k.chave) + '">' + esc((k.grupo === 'Produto' ? '' : '') + k.nome) + '</option>').join('');
+  if (!fichaSel || !d.chaves.some(k => k.chave === fichaSel)) fichaSel = d.chaves[0].chave; sel.value = fichaSel;
+  const carregarLinhas = () => { fichaLin = d.ficha.filter(l => l.chave === fichaSel).map(l => ({ insumoId: l.insumoId, qtd: l.qtd, qtd180: l.qtd180 })); };
+  if (!fichaLin) carregarLinhas();
+  const pintarLinhas = () => {
+    const box = $('#in-f-linhas'), isBurger = ['xcunhos', 'tradicional', 'bacon', 'duplo', '+carne'].indexOf(fichaSel) >= 0;
+    box.innerHTML = fichaLin.length ? fichaLin.map((l, i) => '<div class="ed" style="margin:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:130px">' + esc(nomeIns(l.insumoId)) + '</b>' +
+      '<label style="margin:0">Qtd <input type="number" step="any" min="0" inputmode="decimal" data-fl="' + i + '" data-k="qtd" value="' + esc(l.qtd) + '" style="width:84px;min-height:40px;font-size:16px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:8px;padding:6px"></label>' +
+      (isBurger ? '<label style="margin:0">180 g <input type="number" step="any" min="0" inputmode="decimal" data-fl="' + i + '" data-k="qtd180" value="' + esc(l.qtd180 == null ? '' : l.qtd180) + '" placeholder="igual" style="width:84px;min-height:40px;font-size:16px;background:#111;color:var(--txt);border:1px solid var(--borda);border-radius:8px;padding:6px"></label>' : '') +
+      '<button class="btn peq" data-flrm="' + i + '" type="button">Tirar</button></div>').join('') : '<div class="vazio">Este produto não gasta nenhum insumo (nada é descontado).</div>';
+    $$('[data-fl]', box).forEach(el => el.addEventListener('input', () => { fichaLin[Number(el.dataset.fl)][el.dataset.k] = el.value === '' ? (el.dataset.k === 'qtd180' ? null : '') : el.value; }));
+    $$('[data-flrm]', box).forEach(b => b.addEventListener('click', () => { fichaLin.splice(Number(b.dataset.flrm), 1); pintarLinhas(); }));
+  };
+  pintarLinhas();
+  sel.addEventListener('change', () => { fichaSel = sel.value; carregarLinhas(); pintarLinhas(); });
+  $('#in-f-addok').addEventListener('click', () => { const id = $('#in-f-add').value; if (!id) return; if (fichaLin.some(l => l.insumoId === id)) { aviso('Esse insumo já está na ficha.'); return; } fichaLin.push({ insumoId: id, qtd: 1, qtd180: null }); pintarLinhas(); });
+  $('#in-f-ok').addEventListener('click', async () => { const b = $('#in-f-ok'); b.disabled = true;
+    try { const r = await api('ins_ficha', { chave: fichaSel, linhas: fichaLin }); delete MEM.ins; INS = r; fichaLin = null; aviso('✅ Ficha salva'); desenharInsumos(); } catch (e) { aviso(e.message); b.disabled = false; } });
 }
 
 /* ───────── início ───────── */
