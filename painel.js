@@ -50,6 +50,7 @@ function pedirLogin(msg) {
     o = document.createElement('div'); o.id = 'login'; o.className = 'login';
     o.innerHTML = '<form class="login-caixa" id="login-form" autocomplete="off"><h2>' + (PAPEL === 'producao' ? 'Produção' : 'Atendimento') + '</h2>' +
       '<p class="mudo">Digite a senha de 8 números</p><input id="login-senha" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="••••••••" aria-label="Senha">' +
+      '<label class="login-manter"><input type="checkbox" id="login-manter" checked> Manter conectado neste aparelho (30 dias)</label>' +
       '<div class="login-erro" id="login-erro" role="alert"></div><button class="btn pri" type="submit" id="login-ok">Entrar</button></form>';
     document.body.appendChild(o);
     $('#login-form').addEventListener('submit', async ev => {
@@ -57,7 +58,7 @@ function pedirLogin(msg) {
       if (!/^\d{8}$/.test(senha)) { $('#login-erro').textContent = 'A senha tem 8 números.'; return; }
       b.disabled = true; b.textContent = 'Entrando…'; $('#login-erro').textContent = '';
       try {
-        const j = await chamar({ acao: 'login', papel: PAPEL, senha });
+        const j = await chamar({ acao: 'login', papel: PAPEL, senha, manter: $('#login-manter').checked });
         if (j.ok) { guardarToken(j.token, j.horas || 24); $('#login-senha').value = ''; o.hidden = true; iniciarSessao(); }
         else $('#login-erro').textContent = j.erro || 'Não foi possível entrar.';
       } catch (e) { $('#login-erro').textContent = 'Sem conexão. Tente de novo.'; }
@@ -77,9 +78,9 @@ async function ciclo() {
   let espera = document.hidden ? 15000 : 4000;
   if (!App.pendentes) {
     try {
-      const completo = !App.E || Date.now() - App.ultimoCompleto > 60000, antes = App.E ? JSON.stringify([App.E.pedidos, App.E.clientes, App.E.modelos, App.E.config]) : '';
+      const completo = !App.E || Date.now() - App.ultimoCompleto > 60000, antes = App.E ? JSON.stringify([App.E.pedidos, App.E.clientes, App.E.modelos, App.E.config, App.E.tarifaEspecial]) : '';
       const E = await carregar(completo);
-      const mudou = !App.semMudanca && JSON.stringify([E.pedidos, E.clientes, E.modelos, E.config]) !== antes;
+      const mudou = !App.semMudanca && JSON.stringify([E.pedidos, E.clientes, E.modelos, E.config, E.tarifaEspecial]) !== antes;
       setStatus(true); App.onDados(E, mudou);
     } catch (e) { setStatus(false); if (e.codigo === 'sessao') return; espera = 8000; }
   }
@@ -96,6 +97,7 @@ function aplicarLocal(p, op, extra) {
   else if (op === 'saiu') { p.status = 'saiu'; p.saiuEm = t; log('Saiu para entrega'); }
   else if (op === 'entregue') { p.status = 'entregue'; p.entregueEm = t; log('Entregue'); }
   else if (op === 'cancelar') { p.status = 'cancelado'; p.canceladoEm = t; log('Cancelado'); }
+  else if (op === 'encerrar') { p.status = 'entregue'; p.entregueEm = t; log('Encerrado manualmente'); }
   else if (op === 'mensagem') { p.mensagens = p.mensagens || {}; p.mensagens[extra.chave] = t; }
   else if (op === 'brinde') { p.brinde = true; }
   else if (op === 'vincular_historico') { p.historicoVinculado = extra.hid; }
@@ -127,7 +129,7 @@ function alertaNovo() { beep(); if (navigator.vibrate) navigator.vibrate([200, 1
 /* ─── modelos de mensagem ─── */
 const ehRecorrente = p => p.ordemDoCliente >= 2;
 
-/* brinde: o 1º no pedido nº brindePrimeiro (4), depois um a cada brindeACada (3). É só sugestão para o atendimento. */
+/* brinde: o 1º no pedido nº brindePrimeiro, depois um a cada brindeACada (valores na aba Config da planilha de pedidos; hoje 5 e 5). É só sugestão para o atendimento. */
 const metaBrinde = (cli, E) => (cli.brindes && cli.brindes.length) ? E.config.brindeACada : E.config.brindePrimeiro;
 const brindeDevido = (cli, p, E) => !!cli && ((cli.pedidosDesdeBrinde || 0) + (p && p.status === 'aguardando' ? 1 : 0)) >= metaBrinde(cli, E);
 /* "hoje", "ontem" ou "12/10 (há 13 dias)" — só a data, sem lista de pedidos */

@@ -667,9 +667,11 @@ const VARIANTES = ['Normal','Zero'];
 /* ════ PAINEL DE PEDIDOS ════
    O pedido é gravado numa planilha PARTICULAR (via Apps Script) para o atendimento e a produção.
    Se isso falhar ou demorar, o cliente segue exatamente o fluxo de sempre (mensagem no WhatsApp).
-   ?teste=1 no endereço marca o pedido como TESTE (não conta no histórico do cliente). */
+   ?teste=1 no endereço marca o pedido como TESTE (não conta no histórico do cliente).
+   Se o servidor tiver a chave de teste definida, use ?teste=SUACHAVE. */
 const PEDIDOS_URL  = 'https://script.google.com/macros/s/AKfycbxwW2p-7sTU69UF3eB8Y-aeZO1F9_Ljb7n91wSfgdiaX-1lS9lwAgp8gUSczjO67hrn/exec';
-const MODO_TESTE   = new URLSearchParams(location.search).get('teste') === '1';
+const TESTE_PARAM  = (new URLSearchParams(location.search).get('teste') || '').trim();   // ?teste=1 (ou ?teste=SUACHAVE, se o servidor tiver uma chave)
+const MODO_TESTE   = TESTE_PARAM !== '' && TESTE_PARAM !== '0';
 const LIMITE_SALVAR_MS = 8000;
 let PAINEL_ATIVO = true, PIX_NA_TELA = true;
 
@@ -739,6 +741,18 @@ function aplicarConfig(C) {
 }
 
 /* ════ CARREGA CONFIG DA PLANILHA GOOGLE SHEETS ════ */
+/* Se a planilha falhar, usa a ÚLTIMA configuração boa (até 30 min). O estado "loja fechada" NUNCA é confiado ao cache:
+   se a última leitura boa dizia fechada (ou há dúvida), nada é liberado. O servidor confere preços e loja de qualquer forma. */
+const CFG_CACHE_CHAVE = 'cunhos_cfg_v1', CFG_CACHE_MAX_MS = 30 * 60 * 1000;
+function configEmCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CFG_CACHE_CHAVE) || 'null');
+    if (!c || !c.data || Date.now() - c.t > CFG_CACHE_MAX_MS || c.t > Date.now() + 60000) return null;
+    const f = String(c.data.lojaFechada == null ? '' : c.data.lojaFechada).trim().toLowerCase();
+    if (f !== 'false' && f !== 'falso' && f !== '0' && f !== 'não' && f !== 'nao') return null;   // só aceita "aberta" explícita
+    return parsearPlanilha(c.data);
+  } catch (_) { return null; }
+}
 async function carregarConfigPlanilha() {
   // Devolve a configuração da planilha ou null. NÃO existe valor padrão no código:
   // sem uma leitura completa e confiável (estado da loja + WhatsApp), nada é liberado.
@@ -765,8 +779,11 @@ async function carregarConfigPlanilha() {
     const zap = String(data.whatsapp == null ? '' : data.whatsapp).replace(/\D/g, '');
     const estado = String(data.lojaFechada == null ? '' : data.lojaFechada).trim();
     if (!estado || zap.length < 12) throw new Error('configuração incompleta (lojaFechada/whatsapp)');
+    try { localStorage.setItem(CFG_CACHE_CHAVE, JSON.stringify({ t: Date.now(), data })); } catch (_) {}
     return parsearPlanilha(data);
   } catch (e) {
+    const c = configEmCache();
+    if (c) { console.warn('[Cunhos] Planilha indisponível — usando o cardápio guardado há pouco:', e); return c; }
     console.warn('[Cunhos] Planilha indisponível ou incompleta — pedidos pausados:', e);
     return null;
   } finally {
@@ -1860,7 +1877,7 @@ async function salvarPedidoNoPainel(corpo){
     // text/plain evita a "consulta prévia" (CORS) que o Apps Script não responde
     const res = await fetch(PEDIDOS_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(corpo), signal: ctrl.signal });
     const j = await res.json();
-    return j && j.ok ? { ok:true, numero: Number(j.numero) || null } : { ok:false, motivo:(j && j.codigo) || 'recusado' };
+    return j && j.ok ? { ok:true, numero: Number(j.numero) || null, id: j.id ? String(j.id) : null, repetido: !!j.repetido } : { ok:false, motivo:(j && j.codigo) || 'recusado' };
   } catch (e) {
     return { ok:false, motivo: e && e.name === 'AbortError' ? 'demorou' : 'rede' };
   } finally { clearTimeout(timer); }
@@ -1879,8 +1896,8 @@ function dadosDoPedido(){
 }
 function corpoParaPainel(pedidoId){
   const d = dadosDoPedido();
-  return { acao:'criar_pedido', pedidoId, teste: MODO_TESTE, pagamento: PAGAMENTO, origem: MODO_TESTE ? 'site-teste' : 'site',
-    cliente:{ nome: d.nome, telefone: d.tel, endereco:{ rua: d.rua, numero: d.num, bairro: d.bairro, cep: d.cep, complemento: d.comp } },
+  return { acao:'criar_pedido', pedidoId, teste: MODO_TESTE, testeChave: MODO_TESTE ? TESTE_PARAM : undefined, pagamento: PAGAMENTO, origem: MODO_TESTE ? 'site-teste' : 'site',
+    cliente:{ nome: d.nome, telefone: d.tel, endereco:{ rua: d.rua, numero: d.num, bairro: d.bairro, cep: d.cep, complemento: d.comp, cidade: CIDADE_ENTREGA } },
     itens: itensParaPainel(), frete: freteDefinido() ? FRETE.valor : null, total: freteDefinido() ? d.total : null };
 }
 const assinaturaPedido = () => JSON.stringify([itensParaPainel(), freteDefinido() ? FRETE.valor : null, dadosDoPedido(), PAGAMENTO]);   // mudou algo → é outro pedido
@@ -1904,6 +1921,7 @@ async function gerarPixTela(){
       enviando = false;
       return enviarPedido();
     }
+    if (r.id) currentPixId = r.id;                            // o servidor reconheceu um pedido igual recente: usa o número que já existe
     numero = r.numero; pixSalvo = { id: currentPixId, assinatura: assin, numero };
   }
   enviando = false;

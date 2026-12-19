@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Atendimento — Cunho's</title>
+<link rel="manifest" href="atendimento.webmanifest">
+<meta name="theme-color" content="#111111">
+<link rel="apple-touch-icon" href="icone-192.png">
 <link rel="stylesheet" href="painel.css">
 <style>
 .lista { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px; }
@@ -73,7 +76,8 @@ const ROTULO = { aguardando: 'Aguardando comprovante', em_producao: 'Em produç�
 function chipsCliente(p, E) {
   const cli = E.clientes[p.cliente.telefone] || {}, c = [];
   if (p.teste) c.push('<span class="chip verm">🧪 TESTE</span>');
-  if (p.divergencia) c.push('<span class="chip amar">⚠ valor do site diferente: conferir</span>');
+  if (p.divergencia) c.push('<span class="chip amar">⚠ ' + (p.freteNaoConferido ? 'frete não conferido: confira o valor' : 'valor do site diferente (frete recalculado: ' + brl(p.frete) + ')') + '</span>');
+  if (p.possivelDuplicado) c.push('<span class="chip verm">⚠ parece repetido do pedido #' + esc(String(p.possivelDuplicado)) + '</span>');
   if (p.freteAConfirmar) c.push('<span class="chip amar">🛵 frete a confirmar</span>');
   if (p.pagamento === 'cartao') c.push('<span class="chip azul">💳 cartão na entrega</span>');
   if (!ehRecorrente(p)) c.push('<span class="chip azul">🆕 Cliente novo</span>');
@@ -136,7 +140,8 @@ function renderPedidos() {
   const porChegada = lista => lista.sort((a, b) => a.criadoEm - b.criadoEm);   // ordem de chegada: o primeiro pedido feito fica sempre no topo
   const ag = porChegada(por(['aguardando'])), pr = porChegada(por(['em_producao']));
   const sa = porChegada(por(['pronto', 'saiu'])), fim = por(['entregue', 'cancelado']).slice(-8).reverse();
-  $('#v-pedidos').innerHTML = secao('⏳ Aguardando comprovante', ag, 'Nenhum pedido esperando comprovante.') + secao('🔥 Em produção', pr, 'Nada na grelha agora.') +
+  const barra = `<div class="filtros"><button class="filtro ${E.tarifaEspecial ? 'on' : ''}" data-barra="tarifa" type="button">🌧️ Tarifa especial (chuva/feriado): ${E.tarifaEspecial ? 'LIGADA' : 'desligada'}</button><button class="filtro" data-barra="abertos" type="button">📂 Pedidos abertos de ontem</button></div>`;
+  $('#v-pedidos').innerHTML = barra + secao('⏳ Aguardando comprovante', ag, 'Nenhum pedido esperando comprovante.') + secao('🔥 Em produção', pr, 'Nada na grelha agora.') +
     secao('🛵 Prontos e em entrega', sa, 'Nenhum pedido para entregar.') + secao('Concluídos (últimos)', fim, 'Ainda não há pedidos concluídos.');
   $('#n-ped').textContent = ag.length ? `(${ag.length} novo${ag.length > 1 ? 's' : ''})` : '';
   document.title = (ag.length ? `(${ag.length}) ` : '') + 'Atendimento — Cunho\'s';
@@ -159,6 +164,32 @@ setInterval(tick, 1000);
 /* ───────── ações ───────── */
 const fazer = (id, a, extra) => fazerAcao(id, a, extra);   // mostra na hora; o servidor confirma em seguida
 App.redesenhar = () => { renderPedidos(); if (aba === 'clientes') renderClientes(); };
+/* barra do topo: tarifa especial e pedidos abertos de ontem */
+$('#v-pedidos').addEventListener('click', async ev => {
+  const bb = ev.target.closest('[data-barra]'); if (!bb) return;
+  if (bb.dataset.barra === 'tarifa') {
+    const ligar = !App.E.tarifaEspecial;
+    if (!confirm(ligar ? 'Ligar a tarifa especial (chuva/feriado)? Os próximos pedidos terão o frete da tabela de chuva. Lembre de desligar depois.' : 'Desligar a tarifa especial e voltar ao frete normal?')) return;
+    try { await api('tarifa_especial', { ligada: ligar }); App.E.tarifaEspecial = ligar; renderPedidos(); aviso(ligar ? '🌧️ Tarifa especial LIGADA' : 'Tarifa normal'); } catch (e) { aviso(e.message); }
+  } else if (bb.dataset.barra === 'abertos') abrirAbertosAntigos();
+});
+async function abrirAbertosAntigos() {
+  let j; try { j = await api('abertos_antigos'); } catch (e) { return aviso(e.message); }
+  const l = j.pedidos || [];
+  $('#modal').innerHTML = '<h3>Pedidos abertos de ontem (ou antes)</h3><div class="mudo">Pedidos que ficaram sem baixa. Pago: "Encerrar" dá como entregue. Nunca pago: "Cancelar".</div>' +
+    (l.length ? l.map(p => '<div class="msg" data-aid="' + esc(p.id) + '"><div><b>#' + p.numero + ' ' + esc(p.cliente.nome) + '</b> <span class="chip">' + esc(ROTULO[p.status] || p.status) + '</span></div>' +
+      '<div class="mudo">' + brl(p.total) + ' · ' + new Date(p.criadoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (p.pagoEm ? ' · pago' : ' · sem pagamento confirmado') + '</div>' +
+      '<div class="acoes">' + (p.pagoEm ? '<button class="btn ok" data-aa="encerrar">✔ Encerrar (entregue)</button>' : '') + '<button class="btn perigo" data-aa="cancelar">Cancelar</button></div></div>').join('') : '<div class="vazio">Nenhum pedido preso. 👏</div>') +
+    '<div class="acoes" style="margin-top:12px"><button class="btn" data-m="fechar" style="flex:1">Fechar</button></div>';
+  $('#modal').dataset.id = ''; $('#fundo').classList.add('show');
+}
+$('#modal').addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-aa]'); if (!b) return; const box = b.closest('[data-aid]'), id = box.dataset.aid, op = b.dataset.aa;
+  if (op === 'cancelar' && !confirm('Cancelar este pedido?')) return;
+  b.disabled = true;
+  try { await api('acao_pedido', op === 'cancelar' ? { id, operacao: 'cancelar', motivo: 'pedido antigo sem baixa' } : { id, operacao: 'encerrar' }); box.remove(); aviso('✅ Feito'); }
+  catch (e) { aviso(e.message); b.disabled = false; }
+});
 $('#v-pedidos').addEventListener('click', ev => {
   const b = ev.target.closest('[data-a]'); if (!b) return; const id = b.closest('.cartao').dataset.id, a = b.dataset.a;
   if (a === 'mensagens') return abrirMensagens(id);

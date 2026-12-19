@@ -57,3 +57,5 @@ label.l { display:block; font-size:12px; color:var(--mudo); font-weight:700; let
 .login-caixa h2 { font-size:36px; color:var(--laranja); }
 .login-caixa input { font-size:28px; letter-spacing:8px; text-align:center; padding:12px; }
 .login-erro { color:var(--vermelho); min-height:20px; font-size:14px; }
+.login-manter { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--mudo); margin:8px 0 0; text-align:left; }
+.login-manter input { width:20px; height:20px; flex:none; }
