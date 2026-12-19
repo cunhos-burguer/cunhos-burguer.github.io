@@ -48,7 +48,7 @@ function pedirLogin(msg) {
   let o = $('#login');
   if (!o) {
     o = document.createElement('div'); o.id = 'login'; o.className = 'login';
-    o.innerHTML = '<form class="login-caixa" id="login-form" autocomplete="off"><h2>' + (PAPEL === 'producao' ? 'Produção' : 'Atendimento') + '</h2>' +
+    o.innerHTML = '<form class="login-caixa" id="login-form" autocomplete="off"><h2>' + (PAPEL === 'producao' ? 'Produção' : PAPEL === 'dono' ? 'Gestão' : 'Atendimento') + '</h2>' +
       '<p class="mudo">Digite a senha de 8 números</p><input id="login-senha" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="••••••••" aria-label="Senha">' +
       '<label class="login-manter"><input type="checkbox" id="login-manter" checked> Manter conectado neste aparelho (30 dias)</label>' +
       '<div class="login-erro" id="login-erro" role="alert"></div><button class="btn pri" type="submit" id="login-ok">Entrar</button></form>';

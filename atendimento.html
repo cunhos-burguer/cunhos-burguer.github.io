@@ -58,11 +58,13 @@ code { background:#000; padding:1px 5px; border-radius:5px; color:#ffb27a; }
   <button class="aba on" data-aba="pedidos" type="button">Pedidos <span id="n-ped"></span></button>
   <button class="aba" data-aba="clientes" type="button">Clientes</button>
   <button class="aba" data-aba="modelos" type="button">Modelos de mensagem</button>
+  <button class="aba" data-aba="horario" type="button">⏰ Horário da loja</button>
 </div>
 <div class="conteudo">
   <div id="v-pedidos"></div>
   <div id="v-clientes" hidden></div>
   <div id="v-modelos" hidden></div>
+  <div id="v-horario" hidden></div>
 </div>
 <div class="fundo" id="fundo"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 
@@ -295,7 +297,34 @@ $('#v-modelos').addEventListener('click', async ev => {
 
 /* ───────── abas, som e pedidos novos ───────── */
 $$('.aba').forEach(b => b.addEventListener('click', () => { aba = b.dataset.aba; $$('.aba').forEach(x => x.classList.toggle('on', x === b));
-  ['pedidos', 'clientes', 'modelos'].forEach(k => { $('#v-' + k).hidden = k !== aba; }); if (aba === 'clientes') renderClientes(); if (aba === 'modelos') renderModelos(modelosSujo); }));
+  ['pedidos', 'clientes', 'modelos', 'horario'].forEach(k => { $('#v-' + k).hidden = k !== aba; }); if (aba === 'clientes') renderClientes(); if (aba === 'modelos') renderModelos(modelosSujo); if (aba === 'horario') renderHorario(); }));
+
+/* ───────── horário da loja (abre e fecha sozinha) ───────── */
+const DIAS_SEM = [[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [7, 'Dom']];
+async function renderHorario() {
+  const v = $('#v-horario'); v.innerHTML = '<div class="vazio">Carregando…</div>';
+  let h; try { h = await api('horario_ler'); } catch (e) { v.innerHTML = '<div class="vazio">Não foi possível ler o horário. ' + esc(e.message) + '</div>'; return; }
+  const dia = ([n, nome]) => '<label class="filtro ' + (h.dias.includes(n) ? 'on' : '') + '" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" class="h-dia" value="' + n + '" ' + (h.dias.includes(n) ? 'checked' : '') + '> ' + nome + '</label>';
+  const campo = 'width:100%;min-height:44px;font-size:18px';
+  v.innerHTML = '<div class="sec"><h2>⏰ Horário da loja</h2>' +
+    '<div class="help">A loja <b>abre e fecha sozinha</b> nos dias e horários abaixo (a automação confere a cada 10 minutos, então pode atrasar até 10 min). ' +
+    'Para abrir ou fechar na hora, mude o estado da loja pela planilha: essa decisão vale até a meia-noite. Para fechar à meia-noite use <b>23:59</b>.</div>' +
+    '<div class="ed"><div class="duas">' +
+    '<label>Abre às<input type="time" id="h-abre" value="' + esc(h.abre) + '" style="' + campo + '"></label>' +
+    '<label>Fecha às<input type="time" id="h-fecha" value="' + (h.fecha === '24:00' ? '23:59' : esc(h.fecha)) + '" style="' + campo + '"></label></div>' +
+    '<div class="mudo" style="margin:10px 0 4px">Dias em que funciona:</div>' +
+    '<div class="filtros">' + DIAS_SEM.map(dia).join('') + '</div>' +
+    '<div class="acoes"><button class="btn pri" id="h-salvar" type="button">💾 Salvar horário</button></div>' +
+    '<div class="mudo" style="margin-top:8px">Agora: loja ' + (h.lojaFechada ? '🔴 fechada' : '🟢 aberta') + (h.modoManual ? ' · modo manual LIGADO (automação pausada)' : '') + '.</div></div></div>';
+  $$('.h-dia', v).forEach(c => c.addEventListener('change', () => c.parentElement.classList.toggle('on', c.checked)));
+  $('#h-salvar').addEventListener('click', async () => {
+    const dias = $$('.h-dia', v).filter(c => c.checked).map(c => Number(c.value)); if (!dias.length) return aviso('Escolha ao menos um dia.');
+    let fecha = $('#h-fecha').value; if (fecha === '23:59') fecha = '24:00';
+    const b = $('#h-salvar'); b.disabled = true;
+    try { const r = await api('horario_salvar', { abre: $('#h-abre').value, fecha, dias }); aviso('✅ ' + r.aviso); } catch (e) { aviso(e.message); }
+    b.disabled = false;
+  });
+}
 $('#btn-som').addEventListener('click', () => { ativarSom(); $('#btn-som').textContent = '🔔 Som ativado'; });
 function detectarNovos(E) {
   const ids = new Set(E.pedidos.map(p => p.id));

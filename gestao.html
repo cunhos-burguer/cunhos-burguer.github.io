@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Gestão — Cunho's</title>
+<link rel="manifest" href="gestao.webmanifest">
+<meta name="theme-color" content="#111111">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="painel.css">
+<style>
+.cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:8px 0 16px; }
+.card { background:var(--card); border:1px solid var(--borda); border-radius:14px; padding:12px; }
+.card .rot { color:var(--mudo); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+.card .val { font-family:'Bebas Neue',Impact,sans-serif; font-size:28px; letter-spacing:1px; color:var(--laranja); line-height:1.1; margin-top:2px; }
+.card .sub { color:var(--mudo); font-size:12px; margin-top:2px; }
+.card.dest { border-color:var(--laranja); }
+.tab { width:100%; border-collapse:collapse; font-size:14px; }
+.tab th, .tab td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--borda); vertical-align:top; }
+.tab th { color:var(--mudo); font-size:12px; text-transform:uppercase; letter-spacing:.6px; }
+.tab td.n, .tab th.n { text-align:right; white-space:nowrap; }
+.tabela-rolavel { overflow-x:auto; }
+.filtros { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; }
+.filtro { border:1px solid var(--borda); background:var(--card2); color:var(--mudo); border-radius:999px; padding:0 12px; min-height:38px; font-size:13px; font-weight:700; display:inline-flex; align-items:center; }
+.filtro.on { background:var(--laranja); border-color:var(--laranja); color:#000; }
+.ed { border:1px solid var(--borda); border-radius:12px; padding:12px; margin-bottom:12px; background:var(--card); }
+.ed label { display:block; font-size:13px; color:var(--mudo); margin-bottom:8px; }
+.ed input, .ed select { width:100%; min-height:44px; font-size:16px; background:#111; color:var(--txt); border:1px solid var(--borda); border-radius:10px; padding:0 10px; margin-top:3px; }
+.duas { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.tres { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+.help { background:#1b1b1b; border:1px dashed var(--borda); border-radius:12px; padding:10px; font-size:13px; color:var(--mudo); margin-bottom:12px; }
+.mudo { color:var(--mudo); font-size:13px; }
+.barra { background:#111; border-radius:6px; height:14px; position:relative; min-width:60px; }
+.barra > i { display:block; height:100%; background:var(--laranja); border-radius:6px; }
+.linha-bar { display:grid; grid-template-columns:44px 1fr 90px; gap:8px; align-items:center; font-size:13px; margin:3px 0; }
+.acoes { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+details { margin-top:6px; } summary { cursor:pointer; color:var(--mudo); font-size:13px; padding:4px 0; }
+</style>
+</head>
+<body>
+<div class="topo">
+  <h1>Gestão</h1>
+  <span id="conexao" class="ponto" title="Conexão"></span>
+  <button class="btn peq" id="btn-sair" type="button">Sair</button>
+</div>
+<div class="abas" role="tablist">
+  <button class="aba on" data-aba="resumo" type="button">📊 Resumo</button>
+  <button class="aba" data-aba="plataformas" type="button">🛵 iFood / 99</button>
+  <button class="aba" data-aba="fechamento" type="button">🧾 Fechamento do dia</button>
+  <button class="aba" data-aba="clientes" type="button">👥 Clientes</button>
+</div>
+<div class="conteudo">
+  <div id="v-resumo"></div>
+  <div id="v-plataformas" hidden></div>
+  <div id="v-fechamento" hidden></div>
+  <div id="v-clientes" hidden></div>
+</div>
+<div class="fundo" id="fundo"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+
+<script>window.PAPEL_DA_PAGINA = 'dono';</script>
+<script src="painel.js"></script>
+<script>
+/* A Gestão busca os dados por ações próprias (relatorio, fechamento, ext_*, clientes_dono): não usa o ciclo de atualização dos painéis. */
+iniciarSessao = function () { App.rodando = true; setStatus(true); trocarAba(aba); };
+let aba = 'resumo';
+const FUSO = 'America/Sao_Paulo';
+const NOME_DIA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+/* ───────── datas (tudo em texto AAAA-MM-DD, hora de Brasília) ───────── */
+const hojeIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: FUSO });
+const somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const br = iso => iso.slice(8) + '/' + iso.slice(5, 7);
+const brAno = iso => iso.slice(8) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+const inicioSemana = iso => { const d = new Date(iso + 'T12:00:00Z'); return somaDias(iso, -((d.getUTCDay() + 6) % 7)); };
+const mesAtual = () => { const h = hojeIso(); return [h.slice(0, 8) + '01', h]; };
+const mesPassado = () => { const h = hojeIso(), ini = new Date(h.slice(0, 7) + '-01T12:00:00Z'); ini.setUTCMonth(ini.getUTCMonth() - 1); const a = ini.toISOString().slice(0, 10); const f = somaDias(h.slice(0, 8) + '01', -1); return [a, f]; };
+const PRESETS = [
+  ['Hoje', () => [hojeIso(), hojeIso()]], ['Ontem', () => [somaDias(hojeIso(), -1), somaDias(hojeIso(), -1)]],
+  ['7 dias', () => [somaDias(hojeIso(), -6), hojeIso()]], ['15 dias', () => [somaDias(hojeIso(), -14), hojeIso()]],
+  ['Este mês', mesAtual], ['Mês passado', mesPassado], ['30 dias', () => [somaDias(hojeIso(), -29), hojeIso()]],
+];
+let periodo = { nome: '7 dias', de: somaDias(hojeIso(), -6), ate: hojeIso() }, agrupar = 'dia', R = null;
+
+/* ───────── abas ───────── */
+function trocarAba(a) {
+  aba = a; $$('.aba').forEach(x => x.classList.toggle('on', x.dataset.aba === a));
+  ['resumo', 'plataformas', 'fechamento', 'clientes'].forEach(k => { $('#v-' + k).hidden = k !== a; });
+  if (a === 'resumo') carregarResumo(); if (a === 'plataformas') carregarPlataformas(); if (a === 'fechamento') carregarFechamento(hojeIso()); if (a === 'clientes') carregarClientes();
+}
+$$('.aba').forEach(b => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
+$('#btn-sair').addEventListener('click', () => { if (confirm('Sair da Gestão?')) sair(); });
+const carregando = el => { el.innerHTML = '<div class="vazio">Carregando…</div>'; };
+const erroTela = (el, e) => { setStatus(false); el.innerHTML = '<div class="vazio">Não foi possível carregar. ' + esc(e.message) + '<br><button class="btn" onclick="trocarAba(aba)">Tentar de novo</button></div>'; };
+
+/* ───────── CSV (abre direto no Excel/Planilhas) ───────── */
+function baixarCsv(nome, linhas) {
+  const cel = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = '\ufeff' + linhas.map(l => l.map(cel).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const num = n => Number(n).toFixed(2).replace('.', ',');
+
+/* ═════════════ RESUMO ═════════════ */
+async function carregarResumo() {
+  const v = $('#v-resumo'); carregando(v);
+  try { R = await api('relatorio', { de: periodo.de, ate: periodo.ate }); setStatus(true); } catch (e) { return erroTela(v, e); }
+  desenharResumo();
+}
+function grupos(porDia) {
+  const chave = { dia: d => d, semana: d => inicioSemana(d), quinzena: d => d.slice(0, 7) + (Number(d.slice(8)) <= 15 ? '-1' : '-2'), mes: d => d.slice(0, 7) }[agrupar];
+  const mapa = {};
+  porDia.forEach(d => { const k = chave(d.dia); const g = mapa[k] || (mapa[k] = { k, pedidos: 0, produtos: 0, frete: 0, total: 0, ini: d.dia, fim: d.dia }); g.pedidos += d.pedidos; g.produtos += d.produtos; g.frete += d.frete; g.total += d.total; g.fim = d.dia; });
+  const rot = g => agrupar === 'dia' ? NOME_DIA[(new Date(g.ini + 'T12:00:00Z').getUTCDay() + 6) % 7] + ' ' + br(g.ini)
+    : agrupar === 'mes' ? g.k.slice(5) + '/' + g.k.slice(0, 4) : br(g.ini) + ' a ' + br(g.fim);
+  return Object.values(mapa).sort((a, b) => a.k < b.k ? -1 : 1).map(g => Object.assign(g, { rot: rot(g) }));
+}
+function desenharResumo() {
+  const v = $('#v-resumo'), r = R.resumo, g = R.geral, pl = R.plataformas;
+  const card = (rot, val, sub, dest) => '<div class="card' + (dest ? ' dest' : '') + '"><div class="rot">' + rot + '</div><div class="val">' + val + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
+  const gr = grupos(R.porDia), maxTot = Math.max(1, ...gr.map(x => x.total)), maxH = Math.max(1, ...R.picoHora.map(x => x.pedidos)), maxS = Math.max(1, ...R.picoDiaSemana.map(x => x.pedidos));
+  const horas = R.picoHora.filter(x => x.pedidos > 0 || (x.h >= 17 && x.h <= 23));
+  v.innerHTML =
+    '<div class="filtros">' + PRESETS.map(([n]) => '<button class="filtro ' + (periodo.nome === n ? 'on' : '') + '" data-p="' + esc(n) + '" type="button">' + esc(n) + '</button>').join('') + '</div>' +
+    '<div class="ed"><div class="duas"><label>De<input type="date" id="p-de" value="' + esc(periodo.de) + '"></label><label>Até<input type="date" id="p-ate" value="' + esc(periodo.ate) + '"></label></div>' +
+    '<div class="acoes"><button class="btn" id="p-ok" type="button">Ver este período</button><button class="btn" id="p-csv" type="button">⬇ Baixar planilha (CSV)</button></div></div>' +
+    '<div class="mudo" style="margin-bottom:6px">Período: <b>' + brAno(R.de) + '</b> a <b>' + brAno(R.ate) + '</b> · vendas = pedidos com pagamento confirmado (cancelados e testes ficam de fora).</div>' +
+    '<div class="cards">' +
+      card('Faturamento (3 canais)', brl(g.faturamento), 'site + iFood/99', true) +
+      card('Site', brl(r.total), r.pedidos + ' pedido' + (r.pedidos === 1 ? '' : 's')) +
+      card('Produtos (site)', brl(r.produtos), 'sem o frete') +
+      card('Frete (site)', brl(r.frete), 'cobrado dos clientes') +
+      card('Ticket médio', brl(r.ticket), 'por pedido no site') +
+      card('Lanches', g.lanches, g.lanchesSite + ' site · ' + g.lanchesPlataformas + ' iFood/99') +
+      card('iFood / 99', brl(g.plataformas), Object.values(pl.porPlataforma).map(p => esc(p.nome) + ' ' + brl(p.valor)).join(' · ')) +
+      card('Clientes', r.novos + ' / ' + r.recorrentes, 'novos / recorrentes') +
+      card('Pix / cartão', r.pix + ' / ' + r.cartao, 'pedidos') +
+      card('Brindes dados', r.brindes, '') +
+      card('Cancelados', r.cancelados, brl(r.canceladosValor) + (r.aguardando ? ' · ' + r.aguardando + ' sem pagar' : '')) +
+      (r.conferir ? card('A conferir', r.conferir, 'frete diferente do site') : '') +
+    '</div>' +
+    '<div class="sec"><h2>Vendas no site</h2><div class="filtros">' + [['dia', 'Por dia'], ['semana', 'Por semana'], ['quinzena', 'Por quinzena'], ['mes', 'Por mês']].map(([k, n]) => '<button class="filtro ' + (agrupar === k ? 'on' : '') + '" data-g="' + k + '" type="button">' + n + '</button>').join('') + '</div>' +
+    '<div class="tabela-rolavel"><table class="tab"><tr><th>Período</th><th class="n">Pedidos</th><th class="n">Produtos</th><th class="n">Frete</th><th class="n">Total</th><th style="width:30%"></th></tr>' +
+    gr.map(x => '<tr><td>' + esc(x.rot) + '</td><td class="n">' + x.pedidos + '</td><td class="n">' + brl(x.produtos) + '</td><td class="n">' + brl(x.frete) + '</td><td class="n"><b>' + brl(x.total) + '</b></td><td><div class="barra"><i style="width:' + Math.round(x.total / maxTot * 100) + '%"></i></div></td></tr>').join('') +
+    '</table></div></div>' +
+    '<div class="sec"><h2>Mais vendidos (3 canais)</h2>' + (g.porProduto.length ? '<table class="tab"><tr><th>Produto</th><th class="n">Qtd</th><th class="n">Só site (R$)</th></tr>' +
+      g.porProduto.map(x => { const s = R.maisVendidos.find(m => m.pid === x.pid); return '<tr><td>' + esc(x.nome) + '</td><td class="n"><b>' + x.qtd + '</b></td><td class="n">' + (s ? brl(s.valor) : '—') + '</td></tr>'; }).join('') + '</table>' : '<div class="vazio">Sem vendas no período.</div>') + '</div>' +
+    '<div class="sec"><h2>Horários de pico (site)</h2>' + horas.map(x => '<div class="linha-bar"><span>' + String(x.h).padStart(2, '0') + 'h</span><div class="barra"><i style="width:' + Math.round(x.pedidos / maxH * 100) + '%"></i></div><span>' + x.pedidos + ' ped.</span></div>').join('') + '</div>' +
+    '<div class="sec"><h2>Dias da semana (site)</h2>' + R.picoDiaSemana.map(x => '<div class="linha-bar"><span>' + NOME_DIA[x.d - 1] + '</span><div class="barra"><i style="width:' + Math.round(x.pedidos / maxS * 100) + '%"></i></div><span>' + x.pedidos + ' ped.</span></div>').join('') + '</div>' +
+    '<div class="help">iFood/99: cada lançamento entra no relatório inteiro quando a <b>data final</b> dele cai dentro do período escolhido. Horários antigos de "saiu/entregue" de antes de dezembro/2026 não são confiáveis (eram marcados em lote); só o horário de "saiu" passa a ser medido.</div>';
+  $$('[data-p]', v).forEach(b => b.addEventListener('click', () => { const p = PRESETS.find(x => x[0] === b.dataset.p); const [de, ate] = p[1](); periodo = { nome: p[0], de, ate }; carregarResumo(); }));
+  $$('[data-g]', v).forEach(b => b.addEventListener('click', () => { agrupar = b.dataset.g; desenharResumo(); }));
+  $('#p-ok').addEventListener('click', () => { const de = $('#p-de').value, ate = $('#p-ate').value; if (!de || !ate || de > ate) return aviso('Confira as datas.'); periodo = { nome: 'personalizado', de, ate }; carregarResumo(); });
+  $('#p-csv').addEventListener('click', exportarResumo);
+}
+function exportarResumo() {
+  const r = R.resumo, g = R.geral, L = [['Cunhos Burguer — resumo', brAno(R.de) + ' a ' + brAno(R.ate)], [],
+    ['Faturamento 3 canais', num(g.faturamento)], ['Site (total)', num(r.total)], ['Produtos (site)', num(r.produtos)], ['Frete (site)', num(r.frete)], ['iFood/99', num(g.plataformas)],
+    ['Pedidos no site', r.pedidos], ['Ticket médio', num(r.ticket)], ['Lanches (3 canais)', g.lanches], ['Cancelados', r.cancelados], ['Brindes', r.brindes], [],
+    ['Dia', 'Pedidos', 'Produtos', 'Frete', 'Total']].concat(R.porDia.map(d => [d.dia, d.pedidos, num(d.produtos), num(d.frete), num(d.total)]))
+    .concat([[], ['Produto', 'Quantidade (3 canais)']], g.porProduto.map(x => [x.nome, x.qtd]), [[], ['Lançamentos iFood/99', 'Plataforma', 'De', 'Até', 'Valor']], R.plataformas.lancamentos.map(x => ['', x.plataforma, x.de, x.ate, num(x.valor)]));
+  baixarCsv('cunhos-resumo-' + R.de + '-a-' + R.ate + '.csv', L);
+}
+
+/* ═════════════ iFOOD / 99 ═════════════ */
+let EXT = null, extEditando = null;
+async function carregarPlataformas() {
+  const v = $('#v-plataformas'); carregando(v);
+  try { EXT = await api('ext_listar', {}); setStatus(true); } catch (e) { return erroTela(v, e); }
+  desenharPlataformas();
+}
+function desenharPlataformas() {
+  const v = $('#v-plataformas'), e = extEditando, hoje = hojeIso();
+  const prod = EXT.produtos, lanches = prod.filter(p => p.tipo === 'burger'), outros = prod.filter(p => p.tipo !== 'burger');
+  const campo = p => '<label>' + esc(p.nome) + '<input type="number" inputmode="numeric" min="0" step="1" data-pid="' + esc(p.pid) + '" value="' + (e && e.itens[p.pid] ? e.itens[p.pid] : '') + '" placeholder="0"></label>';
+  v.innerHTML = '<div class="sec"><h2>' + (e ? 'Editar lançamento' : 'Novo lançamento') + '</h2>' +
+    '<div class="help">Lance o que vendeu no iFood/99 <b>por dia ou por período</b> (ex.: a semana toda): quantos de cada lanche e o valor total. Isso soma com o site no faturamento e nos mais vendidos.</div>' +
+    '<div class="ed"><div class="duas"><label>Plataforma<select id="x-plat">' + Object.keys(EXT.plataformas).map(k => '<option value="' + esc(k) + '"' + (e && e.plataforma === k ? ' selected' : '') + '>' + esc(EXT.plataformas[k]) + '</option>').join('') + '</select></label>' +
+    '<label>Valor total (R$)<input type="number" inputmode="decimal" step="0.01" min="0" id="x-valor" value="' + (e ? e.valor : '') + '" placeholder="0,00"></label></div>' +
+    '<div class="duas"><label>Data inicial<input type="date" id="x-de" value="' + esc(e ? e.de : hoje) + '"></label><label>Data final<input type="date" id="x-ate" value="' + esc(e ? e.ate : hoje) + '"></label></div>' +
+    '<div class="mudo" style="margin:4px 0">Quantidade de cada lanche:</div><div class="tres">' + lanches.map(campo).join('') + '</div>' +
+    '<details><summary>Bebidas e açaí (opcional)</summary><div class="tres">' + outros.map(campo).join('') + '</div></details>' +
+    '<label style="margin-top:8px">Observação (opcional)<input type="text" id="x-obs" maxlength="120" value="' + esc(e ? e.obs : '') + '"></label>' +
+    '<div class="acoes"><button class="btn pri" id="x-salvar" type="button">💾 ' + (e ? 'Salvar alterações' : 'Salvar lançamento') + '</button>' + (e ? '<button class="btn" id="x-cancelar" type="button">Cancelar edição</button>' : '') + '</div></div></div>' +
+    '<div class="sec"><h2>Lançamentos</h2>' + (EXT.lancamentos.length ? '<div class="tabela-rolavel"><table class="tab"><tr><th>Período</th><th>Plataforma</th><th class="n">Valor</th><th class="n">Lanches</th><th></th></tr>' +
+    EXT.lancamentos.map(x => { const nl = Object.keys(x.itens).filter(pid => (prod.find(p => p.pid === pid) || {}).tipo === 'burger').reduce((a, pid) => a + x.itens[pid], 0);
+      return '<tr><td>' + (x.de === x.ate ? brAno(x.de) : br(x.de) + ' a ' + brAno(x.ate)) + (x.obs ? '<div class="mudo">' + esc(x.obs) + '</div>' : '') + '</td><td>' + esc(EXT.plataformas[x.plataforma] || x.plataforma) + '</td><td class="n">' + brl(x.valor) + '</td><td class="n">' + nl + '</td>' +
+        '<td class="n"><button class="btn peq" data-x="editar" data-id="' + esc(x.id) + '" type="button">Editar</button> <button class="btn peq perigo" data-x="excluir" data-id="' + esc(x.id) + '" type="button">Excluir</button></td></tr>'; }).join('') + '</table></div>' : '<div class="vazio">Nenhum lançamento ainda.</div>') + '</div>';
+  $('#x-salvar').addEventListener('click', async () => {
+    const itens = {}; $$('[data-pid]', v).forEach(i => { const q = Math.floor(Number(i.value)); if (q > 0) itens[i.dataset.pid] = q; });
+    const corpo = { id: e ? e.id : undefined, plataforma: $('#x-plat').value, valor: $('#x-valor').value, de: $('#x-de').value, ate: $('#x-ate').value, itens, obs: $('#x-obs').value };
+    if (corpo.valor === '') return aviso('Informe o valor total.');
+    const b = $('#x-salvar'); b.disabled = true;
+    try { await api('ext_salvar', corpo); aviso('✅ Lançamento salvo'); extEditando = null; await carregarPlataformas(); } catch (er) { aviso(er.message); b.disabled = false; }
+  });
+  if ($('#x-cancelar')) $('#x-cancelar').addEventListener('click', () => { extEditando = null; desenharPlataformas(); });
+  $$('[data-x]', v).forEach(b => b.addEventListener('click', async () => {
+    const x = EXT.lancamentos.find(l => l.id === b.dataset.id); if (!x) return;
+    if (b.dataset.x === 'editar') { extEditando = x; desenharPlataformas(); window.scrollTo(0, 0); return; }
+    if (!confirm('Excluir este lançamento de ' + brl(x.valor) + '?')) return;
+    try { await api('ext_excluir', { id: x.id }); aviso('Excluído'); await carregarPlataformas(); } catch (er) { aviso(er.message); }
+  }));
+}
+
+/* ═════════════ FECHAMENTO DO DIA ═════════════ */
+let FECH = null;
+async function carregarFechamento(dia) {
+  const v = $('#v-fechamento'); carregando(v);
+  try { FECH = await api('fechamento', { dia }); setStatus(true); } catch (e) { return erroTela(v, e); }
+  const f = FECH, t = f.totais, ST = { aguardando: 'Aguardando', em_producao: 'Produção', pronto: 'Pronto', saiu: 'Saiu', entregue: 'Entregue', cancelado: 'Cancelado' };
+  v.innerHTML = '<div class="ed"><div class="duas"><label>Dia<input type="date" id="f-dia" value="' + esc(f.dia) + '"></label><div class="acoes" style="align-items:end"><button class="btn" id="f-ver" type="button">Ver</button><button class="btn" id="f-csv" type="button">⬇ CSV</button></div></div></div>' +
+    '<div class="help">Use para conferir com o caixa e o extrato do Pix. Os valores abaixo são só de pedidos com pagamento confirmado.</div>' +
+    '<div class="cards">' +
+    '<div class="card dest"><div class="rot">Total do dia (site)</div><div class="val">' + brl(t.total) + '</div><div class="sub">' + (t.pix.n + t.cartao.n) + ' pedidos</div></div>' +
+    '<div class="card"><div class="rot">Pix</div><div class="val">' + brl(t.pix.total) + '</div><div class="sub">' + t.pix.n + ' pedidos</div></div>' +
+    '<div class="card"><div class="rot">Cartão (entrega)</div><div class="val">' + brl(t.cartao.total) + '</div><div class="sub">' + t.cartao.n + ' pedidos</div></div>' +
+    '<div class="card"><div class="rot">Frete incluído</div><div class="val">' + brl(t.frete) + '</div></div>' +
+    '<div class="card"><div class="rot">Cancelados</div><div class="val">' + t.cancelados.n + '</div><div class="sub">' + brl(t.cancelados.total) + '</div></div>' +
+    '<div class="card"><div class="rot">Sem pagamento</div><div class="val">' + t.aguardando.n + '</div><div class="sub">' + brl(t.aguardando.total) + '</div></div></div>' +
+    (f.plataformas.length ? '<div class="sec"><h2>iFood / 99 neste dia</h2><table class="tab">' + f.plataformas.map(x => '<tr><td>' + esc(x.plataforma === '99' ? '99Food' : 'iFood') + '</td><td class="n">' + brl(x.valor) + '</td></tr>').join('') + '</table></div>' : '') +
+    '<div class="sec"><h2>Pedidos do dia</h2>' + (f.pedidos.length ? '<div class="tabela-rolavel"><table class="tab"><tr><th>Nº</th><th>Hora</th><th>Cliente</th><th>Pgto</th><th class="n">Total</th><th>Situação</th></tr>' +
+    f.pedidos.map(p => '<tr><td>#' + p.numero + '</td><td>' + esc(p.hora) + '</td><td>' + esc(p.nome) + (p.brinde ? ' 🎁' : '') + '</td><td>' + (p.pagamento === 'cartao' ? 'Cartão' : 'Pix') + '</td><td class="n">' + brl(p.total) + '</td><td>' + esc(ST[p.status] || p.status) + (p.conferir ? ' ⚠' : '') + (p.fechadoAuto ? ' (fechado auto)' : '') + (!p.venda && p.status !== 'cancelado' ? ' · sem pagto' : '') + '</td></tr>').join('') + '</table></div>' : '<div class="vazio">Sem pedidos neste dia.</div>') + '</div>';
+  $('#f-ver').addEventListener('click', () => { const d = $('#f-dia').value; if (d) carregarFechamento(d); });
+  $('#f-csv').addEventListener('click', () => baixarCsv('cunhos-fechamento-' + f.dia + '.csv', [['Fechamento', brAno(f.dia)], [], ['Pix', t.pix.n, num(t.pix.total)], ['Cartão', t.cartao.n, num(t.cartao.total)], ['Frete incluído', '', num(t.frete)], ['Total', t.pix.n + t.cartao.n, num(t.total)], ['Cancelados', t.cancelados.n, num(t.cancelados.total)], [],
+    ['Nº', 'Hora', 'Cliente', 'Pagamento', 'Total', 'Frete', 'Situação']].concat(f.pedidos.map(p => [p.numero, p.hora, p.nome, p.pagamento, num(p.total), num(p.frete), p.status]))));
+}
+
+/* ═════════════ CLIENTES (LGPD) ═════════════ */
+let CLI = null, soAceitam = false, filtroTxt = '';
+async function carregarClientes() {
+  const v = $('#v-clientes'); carregando(v);
+  try { CLI = await api('clientes_dono', {}); setStatus(true); } catch (e) { return erroTela(v, e); }
+  desenharClientes();
+}
+function desenharClientes() {
+  const v = $('#v-clientes'), q = filtroTxt.trim().toLowerCase();
+  const lista = CLI.clientes.filter(c => (!soAceitam || c.aceitaPromocao) && (!q || (c.nome + ' ' + c.telefone).toLowerCase().includes(q)));
+  v.innerHTML = '<div class="cards"><div class="card"><div class="rot">Clientes</div><div class="val">' + CLI.total + '</div></div><div class="card dest"><div class="rot">Aceitam promoções</div><div class="val">' + CLI.aceitam + '</div><div class="sub">marcaram a caixa no site</div></div></div>' +
+    '<div class="help">Só quem marcou a caixa pode receber cupons e promoções pelo WhatsApp. <b>Excluir</b> atende ao pedido do cliente (LGPD): apaga o cadastro e tira nome, telefone e endereço dos pedidos dele. Os valores continuam nos relatórios.</div>' +
+    '<div class="ed"><label>Buscar por nome ou telefone<input type="search" id="c-q" value="' + esc(filtroTxt) + '"></label><div class="filtros"><button class="filtro ' + (soAceitam ? 'on' : '') + '" id="c-aceita" type="button">Só quem aceita promoções</button>' +
+    '<button class="filtro" id="c-csv" type="button">⬇ CSV da lista</button></div></div>' +
+    (lista.length ? '<div class="tabela-rolavel"><table class="tab"><tr><th>Cliente</th><th class="n">Pedidos</th><th>Promoções</th><th>Aniversário</th><th></th></tr>' +
+    lista.slice(0, 400).map(c => '<tr><td><b>' + esc(c.nome) + '</b><div class="mudo">' + esc(fmtTel(c.telefone)) + '</div></td><td class="n">' + c.pedidosPagos + (c.brindes ? ' · 🎁' + c.brindes : '') + '</td><td>' + (c.aceitaPromocao ? '<span class="chip verde">aceita</span>' : '<span class="chip">não</span>') + '</td><td>' + esc(c.nascimentoDiaMes || '—') + '</td>' +
+      '<td class="n"><button class="btn peq perigo" data-del="' + esc(c.telefone) + '" type="button">Excluir</button></td></tr>').join('') + '</table></div>' + (lista.length > 400 ? '<div class="mudo">Mostrando 400 de ' + lista.length + '. Use a busca.</div>' : '') : '<div class="vazio">Nenhum cliente encontrado.</div>');
+  $('#c-q').addEventListener('input', ev => { filtroTxt = ev.target.value; const pos = ev.target.selectionStart; desenharClientes(); const n = $('#c-q'); n.focus(); n.setSelectionRange(pos, pos); });
+  $('#c-aceita').addEventListener('click', () => { soAceitam = !soAceitam; desenharClientes(); });
+  $('#c-csv').addEventListener('click', () => baixarCsv('cunhos-clientes.csv', [['Nome', 'Telefone', 'Pedidos pagos', 'Aceita promoções', 'Aniversário (dia/mês)']].concat(lista.map(c => [c.nome, c.telefone, c.pedidosPagos, c.aceitaPromocao ? 'sim' : 'não', c.nascimentoDiaMes]))));
+  $$('[data-del]', v).forEach(b => b.addEventListener('click', async () => {
+    const c = CLI.clientes.find(x => x.telefone === b.dataset.del); if (!c) return;
+    if (!confirm('Excluir os dados de ' + c.nome + ' (' + fmtTel(c.telefone) + ')?\nIsso não pode ser desfeito.')) return;
+    try { const r = await api('cliente_excluir', { telefone: c.telefone }); aviso('✅ Removido (' + r.pedidos + ' pedido(s) anonimizado(s))'); await carregarClientes(); } catch (er) { aviso(er.message); }
+  }));
+}
+
+/* ───────── início ───────── */
+if (lerToken()) iniciarSessao(); else pedirLogin('');
+</script>
+</body>
+</html>

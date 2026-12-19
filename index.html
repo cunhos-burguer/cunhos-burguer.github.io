@@ -532,6 +532,14 @@ button{ font-family:inherit; }
       <label class="ilabel" for="cli-comp">Complemento / referência (opcional)</label>
       <input class="ifield" type="text" id="cli-comp" placeholder="Apto, bloco, portão azul…">
     </div>
+    <div class="iwrap">
+      <label class="ilabel" for="cli-nasc">Aniversário (opcional — só dia e mês)</label>
+      <input class="ifield" type="text" id="cli-nasc" inputmode="numeric" maxlength="5" placeholder="DD/MM" autocomplete="off" oninput="this.value=this.value.replace(/\D/g,'').replace(/^(\d{2})(\d)/,'$1/$2').slice(0,5)">
+    </div>
+    <label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0 2px;font-size:13px;color:#cfc8bd;line-height:1.35;cursor:pointer">
+      <input type="checkbox" id="cli-promo" style="width:20px;height:20px;margin-top:1px;flex:none">
+      <span>Quero receber promoções e cupons da Cunho's pelo WhatsApp. Você pode pedir para sair quando quiser.</span>
+    </label>
   </div>
 </div>
 
@@ -1898,7 +1906,8 @@ function corpoParaPainel(pedidoId){
   const d = dadosDoPedido();
   return { acao:'criar_pedido', pedidoId, teste: MODO_TESTE, testeChave: MODO_TESTE ? TESTE_PARAM : undefined, pagamento: PAGAMENTO, origem: MODO_TESTE ? 'site-teste' : 'site',
     cliente:{ nome: d.nome, telefone: d.tel, endereco:{ rua: d.rua, numero: d.num, bairro: d.bairro, cep: d.cep, complemento: d.comp, cidade: CIDADE_ENTREGA } },
-    itens: itensParaPainel(), frete: freteDefinido() ? FRETE.valor : null, total: freteDefinido() ? d.total : null };
+    itens: itensParaPainel(), frete: freteDefinido() ? FRETE.valor : null, total: freteDefinido() ? d.total : null,
+    aceitaPromocao: !!(document.getElementById('cli-promo') || {}).checked, nascimento: valorCampo('cli-nasc') };
 }
 const assinaturaPedido = () => JSON.stringify([itensParaPainel(), freteDefinido() ? FRETE.valor : null, dadosDoPedido(), PAGAMENTO]);   // mudou algo → é outro pedido
 
